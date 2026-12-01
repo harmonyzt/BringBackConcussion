@@ -33,6 +33,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Reference Include="EFTEffectManager">
+      <HintPath>..\EFTEffectManager\bin\Release\net472\EFTEffectManager.dll</HintPath>
+      <Private>False</Private>
+    </Reference>
     <Reference Include="DissonanceVoip">
       <HintPath>..\..\EscapeFromTarkov_Data\Managed\DissonanceVoip.dll</HintPath>
     </Reference>

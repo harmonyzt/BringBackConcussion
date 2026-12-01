@@ -1,11 +1,13 @@
 ﻿using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Configuration;
+using BringBackConcussion.Emf;
 using BringBackConcussion.Patches;
 
 namespace BringBackConcussion
 {
     [BepInPlugin("com.harmonyzt.BringBackConcussion", "Bring Back Concussion", "1.2.2")]
+    [BepInDependency(EmfSupport.FrameworkGuid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
         public static ManualLogSource LOGSource;
@@ -26,6 +28,7 @@ namespace BringBackConcussion
         internal static ConfigEntry<float> ExplosionEffectRadius;
         internal static ConfigEntry<bool> ExplosionSoundCutoff;
         internal static ConfigEntry<float> ExplosionSoundFadeTime;
+        internal static ConfigEntry<float> HearingLossDuration;
 
         // Adrenaline
         internal static ConfigEntry<bool> EnableAdrenaline;
@@ -80,9 +83,12 @@ namespace BringBackConcussion
                 new ConfigDescription("If disabled, will not use random range for sounds to pick and just use one sound"));
             ExplosionSoundCutoff = Config.Bind("Audio", "Cut Off Sound On Explosion", true,
                 new ConfigDescription(
-                    "Cut off world sound when an explosion happens nearby. The closer the explosion, the deeper the cut; sound then fades back in. A concurrent tinnitus ring is preserved"));
+                    "Muffle world sound when an explosion happens nearby. The closer the explosion, the deeper the muffling, and it lingers like hearing loss before clearing up. Tinnitus keeps its normal volume"));
             ExplosionSoundFadeTime = Config.Bind("Audio", "Explosion Sound Fade In Time", 6f,
-                new ConfigDescription("Determines how many seconds the sound takes to fade back in after an explosion cut off", new AcceptableValueRange<float>(1f, 15f)));
+                new ConfigDescription("Determines how many seconds the sound takes to clear up at the very end of the hearing loss", new AcceptableValueRange<float>(1f, 15f)));
+            HearingLossDuration = Config.Bind("Audio", "Hearing Loss Duration", 30f,
+                new ConfigDescription("How many seconds sound stays muffled (no high frequencies) after the headshot or close explosion. Shorter for farther explosions",
+                    new AcceptableValueRange<float>(5f, 180f)));
 
             // Misc
             MiscGrenadeStun = Config.Bind("Misc", "Frag Grenades Always Concuss", true,
@@ -100,6 +106,9 @@ namespace BringBackConcussion
 
             // save the Logger to variable so we can use it elsewhere in the project
             LOGSource = Logger;
+
+            // Custom effects, only if Effects Manager Framework is installed
+            EmfSupport.Init();
 
             // Enable patches
             new ConcussionPatch().Enable();
