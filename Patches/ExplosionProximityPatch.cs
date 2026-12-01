@@ -61,7 +61,7 @@ namespace BringBackConcussion.Patches
                 // Cut off sound based on proximity
                 if (Plugin.ExplosionSoundCutoff.Value)
                 {
-                    ExplosionSoundCutoff.Trigger(closeness);
+                    ExplosionSoundCutoff.Trigger(closeness, player);
                 }
 
                 // Apply concussion mechanics (See Down Below)
@@ -99,9 +99,7 @@ namespace BringBackConcussion.Patches
             // Roll for panic based on player's stress resistance
             if (RollForPanicValues.ShouldPanic(player))
             {
-                activeHealthController.AddEffect<ActiveHealthController.PanicEffect>(EBodyPart.Head, delayTime: 0f, workTime: null);
-                activeHealthController.AddEffect<ActiveHealthController.MisfireEffect>(EBodyPart.Head, delayTime: 0f, workTime: null);
-                player.StartCoroutine(ConcussionPatch.RemovePanicEffectsAfterDelay(activeHealthController));
+                PanicHandler.Apply(player, activeHealthController);
             }
         }
 
