@@ -6,7 +6,7 @@ using BringBackConcussion.Patches;
 
 namespace BringBackConcussion
 {
-    [BepInPlugin("com.harmonyzt.BringBackConcussion", "Bring Back Concussion", "1.2.2")]
+    [BepInPlugin("com.harmonyzt.BringBackConcussion", "Bring Back Concussion", "1.2.3")]
     [BepInDependency(EmfSupport.FrameworkGuid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
