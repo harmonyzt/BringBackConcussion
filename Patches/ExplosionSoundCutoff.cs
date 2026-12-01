@@ -1,175 +1,184 @@
 using System.Collections;
-using System.Reflection;
+using BringBackConcussion.Emf;
 using Comfort.Common;
-using HarmonyLib;
+using EFT;
 using UnityEngine;
 
 namespace BringBackConcussion.Patches
 {
     /// <summary>
-    /// Cuts off world sound based on explosion proximity and fades it back in afterwards.
+    /// Muffles world sound based on explosion proximity and fades it back in afterwards.
     /// We use a tinnitus here to reroute to Master groupe (coroutine), because if we don't do that, our sound will get fucked after tinnitus
     /// </summary>
     internal static class ExplosionSoundCutoff
     {
-        private static Plugin _host;
-        private static Coroutine _activeRoutine;
-        private static FieldInfo _tinnitusEndTimeField;
+        private const float MuffledLowpass = 350f;
+        private const float MuffledDryDrop = -20f;
+        private const float MuffledSend = 0f;
+        private const float UnmuffledSend = -80f;
 
-        // Captured before our cut, restored on new explosion
-        private static string[] _lastKeys;
-        private static float[] _lastStartDb;
+        // How long the sound takes to go from the shock 
+        private const float SettleTime = 2.5f;
+
+        private static Coroutine _routine;
+        private static Player _player;
+
+        // 0 = clear, 1 = fully muffled
+        private static float _amount;
+        private static float _lingerAmount;
+        private static bool _written;
 
         // 0 = edge of the radius
         // 1 = epicenter
-        internal static void Trigger(float closeness)
+        internal static void Trigger(float closeness, Player player)
         {
-            if (closeness <= 0.05f)
+            if (closeness <= 0.05f || Plugin.Instance == null)
+            {
                 return;
-
-            if (Plugin.Instance == null)
-                return;
+            }
 
             if (!Singleton<BetterAudio>.Instantiated)
+            {
                 return;
+            }
 
             BetterAudio betterAudio = Singleton<BetterAudio>.Instance;
             if (betterAudio == null || betterAudio.Master == null || betterAudio.AudioMixerData == null)
-                return;
-
-            // A new explosion already?
-            // hand the mixer back the levels it had, then recapture
-            if (_activeRoutine != null && _host != null)
             {
-                _host.StopCoroutine(_activeRoutine);
-                _activeRoutine = null;
+                return;
             }
 
-            RestoreLastStart(betterAudio);
+            // A new blast never makes things clearer - duh.
+            float peak = Mathf.Max(Mathf.Lerp(0.6f, 1f, closeness), _amount);
+            float linger = Mathf.Max(Mathf.Lerp(0.35f, 0.65f, closeness), _lingerAmount);
 
-            _host = Plugin.Instance;
-            _activeRoutine = _host.StartCoroutine(CutoffRoutine(betterAudio, closeness));
+            if (_routine != null)
+            {
+                Plugin.Instance.StopCoroutine(_routine);
+            }
+
+            _player = player;
+            _routine = Plugin.Instance.StartCoroutine(MuffleRoutine(betterAudio, closeness, peak, linger));
         }
 
-        private static IEnumerator CutoffRoutine(BetterAudio betterAudio, float closeness)
+        private static IEnumerator MuffleRoutine(BetterAudio betterAudio, float closeness, float peak, float linger)
         {
-            Audio.Data.AudioMixerDataContainer data = betterAudio.AudioMixerData;
-            string[] keys = { data.MainMixerVolume, data.GunsMixerVolume, data.WorldMixerVolume, data.AmbientInMixerVolume, data.AmbientOutMixerVolume };
-
-            float endVolumeDb = Mathf.Lerp(0f, -80f, closeness);
             float cutTime = Mathf.Lerp(0.3f, 0.05f, closeness);
             float holdTime = Mathf.Lerp(0.2f, 1.5f, closeness);
+            float lingerTime = Plugin.HearingLossDuration.Value * Mathf.Lerp(0.5f, 1f, closeness);
             float fadeTime = Plugin.ExplosionSoundFadeTime.Value;
 
-            // Values at -80 dB is our work and nothing else writes them so restore them back to normal
-            float[] startDb = new float[keys.Length];
-            for (int i = 0; i < keys.Length; i++)
-            {
-                if (betterAudio.Master == null || !betterAudio.Master.GetFloat(keys[i], out startDb[i]))
-                {
-                    _activeRoutine = null;
-                    yield break;
-                }
+            _lingerAmount = linger;
+            EmfSupport.StartHearingLoss(_player);
 
-                if (startDb[i] <= -75f)
-                    startDb[i] = 0f;
-            }
+            // Sound drops hard
+            yield return Blend(betterAudio, peak, cutTime);
+            yield return Hold(betterAudio, holdTime);
 
-            _lastKeys = keys;
-            _lastStartDb = startDb;
+            // Then no highs for a good while
+            yield return Blend(betterAudio, linger, SettleTime);
+            yield return Hold(betterAudio, lingerTime);
 
-            // Cut is here
+            // And a slow way back
+            yield return Blend(betterAudio, 0f, fadeTime);
+
+            Finish(betterAudio);
+        }
+
+        private static IEnumerator Blend(BetterAudio betterAudio, float target, float duration)
+        {
+            float start = _amount;
             float elapsed = 0f;
-            while (elapsed < cutTime)
+
+            while (elapsed < duration)
             {
                 if (betterAudio == null)
                 {
-                    _activeRoutine = null;
+                    Abort();
                     yield break;
                 }
 
-                ApplyLevels(betterAudio, keys, startDb, endVolumeDb, cutTime > 0f ? elapsed / cutTime : 1f);
+                _amount = Mathf.Lerp(start, target, elapsed / duration);
+                Write(betterAudio, _amount);
                 elapsed += Time.deltaTime;
-                yield return null;
+
+                // End of frame
+                yield return new WaitForEndOfFrame();
             }
 
-            ApplyLevels(betterAudio, keys, startDb, endVolumeDb, 1f);
+            _amount = target;
+        }
 
-            // Holding the mute
-            // Can be triggered again so we easily reset
-            yield return new WaitForSeconds(holdTime);
+        private static IEnumerator Hold(BetterAudio betterAudio, float duration)
+        {
+            float elapsed = 0f;
 
-            // Fade back to levels we captured
-            elapsed = 0f;
-            while (elapsed < fadeTime)
+            while (elapsed < duration)
             {
                 if (betterAudio == null)
                 {
-                    _activeRoutine = null;
+                    Abort();
                     yield break;
                 }
 
-                ApplyLevels(betterAudio, keys, startDb, endVolumeDb, fadeTime > 0f ? 1f - elapsed / fadeTime : 1f);
+                Write(betterAudio, _amount);
                 elapsed += Time.deltaTime;
-                yield return null;
+
+                yield return new WaitForEndOfFrame();
             }
-
-            // progress 0 = captured start levels, restore
-            ApplyLevels(betterAudio, keys, startDb, endVolumeDb, 0f);
-
-            _lastKeys = null;
-            _lastStartDb = null;
-            _activeRoutine = null;
         }
 
-        private static void ApplyLevels(BetterAudio betterAudio, string[] keys, float[] startDb, float endVolumeDb, float remaining)
+        private static void Write(BetterAudio betterAudio, float amount)
         {
-            if (betterAudio.Master == null)
+            var names = betterAudio.AudioMixerData;
+            if (betterAudio.Master == null || names == null)
+            {
                 return;
-
-            bool ringActive = IsTinnitusActive(betterAudio);
-
-            for (int i = 0; i < keys.Length; i++)
-            {
-                // While the tinnitus is playing, EFT rewrites MainVolume/GunsVolume every frame
-                // So we hand them over to our coroutine
-                if (ringActive && (i == 0 || i == 1))
-                    continue;
-
-                betterAudio.Master.SetFloat(keys[i], Mathf.Lerp(startDb[i], endVolumeDb, remaining));
             }
+
+            _written = true;
+
+            float open = AudioSettings.outputSampleRate / 2f;
+            float lowpass = Mathf.Exp(Mathf.Lerp(Mathf.Log(open), Mathf.Log(MuffledLowpass), amount));
+            float dry = Mathf.Lerp(0f, MuffledDryDrop, amount);
+            float send = Mathf.Lerp(UnmuffledSend, MuffledSend, Mathf.Sqrt(amount));
+
+            betterAudio.Master.SetFloat(names.WorldMixerLowpassFreq, lowpass);
+            betterAudio.Master.SetFloat(names.MainMixerVolume, dry);
+            betterAudio.Master.SetFloat(names.GunsMixerVolume, GunsDry(betterAudio) + dry);
+            betterAudio.Master.SetFloat(names.MainMixerTinnitusSendLevel, send);
+            betterAudio.Master.SetFloat(names.GunsMixerTinnitusSendLevel, send);
         }
 
-        private static bool IsTinnitusActive(BetterAudio betterAudio)
+        private static void Finish(BetterAudio betterAudio)
         {
-            try
+            if (_written && betterAudio != null && betterAudio.Master != null && betterAudio.AudioMixerData != null)
             {
-                if (_tinnitusEndTimeField == null)
-                    _tinnitusEndTimeField = AccessTools.Field(typeof(BetterAudio), "float_2");
+                var names = betterAudio.AudioMixerData;
 
-                if (_tinnitusEndTimeField == null)
-                    return false;
+                betterAudio.Master.SetFloat(names.WorldMixerLowpassFreq, AudioSettings.outputSampleRate / 2f);
+                betterAudio.Master.SetFloat(names.MainMixerVolume, 0f);
+                betterAudio.Master.SetFloat(names.GunsMixerVolume, GunsDry(betterAudio));
+                betterAudio.Master.SetFloat(names.MainMixerTinnitusSendLevel, UnmuffledSend);
+                betterAudio.Master.SetFloat(names.GunsMixerTinnitusSendLevel, UnmuffledSend);
+            }
 
-                return (float)_tinnitusEndTimeField.GetValue(betterAudio) > Time.time;
-            }
-            catch
-            {
-                return false;
-            }
+            EmfSupport.StopHearingLoss(_player);
+            Abort();
         }
 
-        private static void RestoreLastStart(BetterAudio betterAudio)
+        private static void Abort()
         {
-            if (_lastKeys == null || _lastStartDb == null || betterAudio == null || betterAudio.Master == null)
-                return;
+            _amount = 0f;
+            _lingerAmount = 0f;
+            _written = false;
+            _player = null;
+            _routine = null;
+        }
 
-            for (int i = 0; i < _lastKeys.Length && i < _lastStartDb.Length; i++)
-            {
-                betterAudio.Master.SetFloat(_lastKeys[i], _lastStartDb[i]);
-            }
-
-            _lastKeys = null;
-            _lastStartDb = null;
+        private static float GunsDry(BetterAudio betterAudio)
+        {
+            return betterAudio.CurrentHeadphonesTemplate != null ? betterAudio.CurrentHeadphonesTemplate.DryVolume : 0f;
         }
     }
 }
