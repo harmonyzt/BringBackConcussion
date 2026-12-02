@@ -6,8 +6,14 @@ using UnityEngine;
 
 namespace BringBackConcussion.Patches
 {
+    /// <summary>
+    /// Panic plus the gun jamming that comes with it. Uses the Effects Manager Framework effect when it is
+    /// installed, otherwise the vanilla one. Jamming is always the vanilla misfire effect.
+    /// </summary>
     internal static class PanicHandler
     {
+        private static readonly SkillManager.SkillAction PanicSkillAction = new SkillManager.SkillAction();
+
         internal static bool IsActive(ActiveHealthController health)
         {
             if (EmfSupport.HasPanic(health))
@@ -20,6 +26,8 @@ namespace BringBackConcussion.Patches
 
         internal static void Apply(Player player, ActiveHealthController health)
         {
+            bool wasPanicking = IsActive(health);
+
             if (!EmfSupport.TryAddPanic(health))
             {
                 health.AddEffect<ActiveHealthController.PanicEffect>(EBodyPart.Head, delayTime: 0f, workTime: null);
@@ -28,6 +36,13 @@ namespace BringBackConcussion.Patches
             health.AddEffect<ActiveHealthController.MisfireEffect>(EBodyPart.Head, delayTime: 0f, workTime: null);
 
             player.StartCoroutine(RemoveAfterDelay(health));
+
+            // Every way of panicking pays out, not just head hits
+            float xp = Plugin.PanicStressResistanceXp.Value;
+            if (xp > 0f && !wasPanicking && IsActive(health) && player.Skills?.StressResistance != null)
+            {
+                player.Skills.StressResistance.OnTrigger(PanicSkillAction, xp);
+            }
         }
 
         internal static IEnumerator RemoveAfterDelay(ActiveHealthController health)

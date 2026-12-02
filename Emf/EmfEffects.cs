@@ -6,6 +6,7 @@ using UnityEngine;
 
 namespace BringBackConcussion.Emf
 {
+    // Marker interfaces. EFT matches effects by class name and marker, so the network copies below must agree.
     public interface IBbcHearingLoss : IHealthEffect
     {
     }
@@ -75,9 +76,9 @@ namespace BringBackConcussion.Emf
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
-        internal static void AddHearingLoss(ActiveHealthController health)
+        internal static bool AddHearingLoss(ActiveHealthController health)
         {
-            _hearingLoss.Add(health, EBodyPart.Head);
+            return _hearingLoss.Add(health, EBodyPart.Head);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

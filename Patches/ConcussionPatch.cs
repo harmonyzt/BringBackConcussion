@@ -14,8 +14,6 @@ namespace BringBackConcussion.Patches
     {
         private static readonly MaterialType[] HeadshotMaterials = { MaterialType.Helmet, MaterialType.GlassVisor, MaterialType.HelmetRicochet };
 
-        private static readonly SkillManager.SkillAction PanicSkillAction = new SkillManager.SkillAction();
-
         private static Effects _cachedEffectsInstance;
 
         protected override MethodBase GetTargetMethod()
@@ -59,6 +57,12 @@ namespace BringBackConcussion.Patches
 
                 // Play crack sound effect upon head hit
                 TryPlayHeadHitSound(__instance);
+
+                // Also get trigger on headshot
+                if (Plugin.HeadshotSoundMuffle.Value && Plugin.ExplosionSoundCutoff.Value)
+                {
+                    ExplosionSoundCutoff.Trigger(Plugin.HeadshotMuffleStrength.Value, __instance);
+                }
 
                 // Roll for panic based on player's stress resistance
                 if (RollForPanicValues.ShouldPanic(__instance))
@@ -132,15 +136,7 @@ namespace BringBackConcussion.Patches
 
         private static void ApplyPanic(Player player, ActiveHealthController healthController)
         {
-            bool wasPanicking = PanicHandler.IsActive(healthController);
-
             PanicHandler.Apply(player, healthController);
-
-            float xp = Plugin.PanicStressResistanceXp.Value;
-            if (xp > 0f && !wasPanicking && PanicHandler.IsActive(healthController))
-            {
-                player.Skills.StressResistance.OnTrigger(PanicSkillAction, xp);
-            }
         }
 
         private static Effects GetEffectsInstance()

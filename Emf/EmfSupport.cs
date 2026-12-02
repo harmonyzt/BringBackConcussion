@@ -49,7 +49,10 @@ namespace BringBackConcussion.Emf
 
             try
             {
-                EmfEffects.AddHearingLoss(player.ActiveHealthController);
+                if (!EmfEffects.AddHearingLoss(player.ActiveHealthController) && Plugin.VerboseLogging.Value)
+                {
+                    Plugin.LOGSource.LogInfo("Hearing loss was not added (not in a raid, or already dead).");
+                }
             }
             catch (Exception e)
             {

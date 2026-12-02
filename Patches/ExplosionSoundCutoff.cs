@@ -12,7 +12,7 @@ namespace BringBackConcussion.Patches
     /// </summary>
     internal static class ExplosionSoundCutoff
     {
-        private const float MuffledLowpass = 350f;
+        private const float MuffledLowpass = 250f;
         private const float MuffledDryDrop = -20f;
         private const float MuffledSend = 0f;
         private const float UnmuffledSend = -80f;
@@ -48,9 +48,9 @@ namespace BringBackConcussion.Patches
                 return;
             }
 
-            // A new blast never makes things clearer - duh.
-            float peak = Mathf.Max(Mathf.Lerp(0.6f, 1f, closeness), _amount);
-            float linger = Mathf.Max(Mathf.Lerp(0.35f, 0.65f, closeness), _lingerAmount);
+            // A new blast never makes things clearer, duh.
+            float peak = Mathf.Max(Mathf.Lerp(0.75f, 1f, closeness), _amount);
+            float linger = Mathf.Max(Mathf.Lerp(0.5f, 0.8f, closeness), _lingerAmount);
 
             if (_routine != null)
             {
@@ -74,6 +74,9 @@ namespace BringBackConcussion.Patches
             // Sound drops hard
             yield return Blend(betterAudio, peak, cutTime);
             yield return Hold(betterAudio, holdTime);
+
+            // Adding it again is harmless here so we do that anyways
+            EmfSupport.StartHearingLoss(_player);
 
             // Then no highs for a good while
             yield return Blend(betterAudio, linger, SettleTime);
@@ -102,7 +105,7 @@ namespace BringBackConcussion.Patches
                 Write(betterAudio, _amount);
                 elapsed += Time.deltaTime;
 
-                // End of frame
+                // End of frame, so we land after EFT's own tinnitus writes and win
                 yield return new WaitForEndOfFrame();
             }
 
@@ -130,6 +133,8 @@ namespace BringBackConcussion.Patches
 
         private static void Write(BetterAudio betterAudio, float amount)
         {
+            amount = Mathf.Clamp01(amount * Plugin.MuffleLevel.Value);
+
             var names = betterAudio.AudioMixerData;
             if (betterAudio.Master == null || names == null)
             {
@@ -167,6 +172,7 @@ namespace BringBackConcussion.Patches
             Abort();
         }
 
+        // Raid ended
         private static void Abort()
         {
             _amount = 0f;

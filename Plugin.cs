@@ -6,7 +6,7 @@ using BringBackConcussion.Patches;
 
 namespace BringBackConcussion
 {
-    [BepInPlugin("com.harmonyzt.BringBackConcussion", "Bring Back Concussion", "1.2.3")]
+    [BepInPlugin("com.harmonyzt.BringBackConcussion", "Bring Back Concussion", "1.3.0")]
     [BepInDependency(EmfSupport.FrameworkGuid, BepInDependency.DependencyFlags.SoftDependency)]
     public class Plugin : BaseUnityPlugin
     {
@@ -29,6 +29,9 @@ namespace BringBackConcussion
         internal static ConfigEntry<bool> ExplosionSoundCutoff;
         internal static ConfigEntry<float> ExplosionSoundFadeTime;
         internal static ConfigEntry<float> HearingLossDuration;
+        internal static ConfigEntry<float> MuffleLevel;
+        internal static ConfigEntry<bool> HeadshotSoundMuffle;
+        internal static ConfigEntry<float> HeadshotMuffleStrength;
 
         // Adrenaline
         internal static ConfigEntry<bool> EnableAdrenaline;
@@ -86,9 +89,14 @@ namespace BringBackConcussion
                     "Muffle world sound when an explosion happens nearby. The closer the explosion, the deeper the muffling, and it lingers like hearing loss before clearing up. Tinnitus keeps its normal volume"));
             ExplosionSoundFadeTime = Config.Bind("Audio", "Explosion Sound Fade In Time", 6f,
                 new ConfigDescription("Determines how many seconds the sound takes to clear up at the very end of the hearing loss", new AcceptableValueRange<float>(1f, 15f)));
+            MuffleLevel = Config.Bind("Audio", "Muffle Level", 1.2f,
+                new ConfigDescription("How muffled sound gets after explosions and head hits.", new AcceptableValueRange<float>(0.25f, 1.8f)));
+            HeadshotSoundMuffle = Config.Bind("Audio", "Muffle Sound On Head Hit", true,
+                new ConfigDescription("Muffle sound the same way as a nearby explosion. Needs Cut Off Sound On Explosion enabled"));
+            HeadshotMuffleStrength = Config.Bind("Audio", "Head Hit Muffle Strength", 0.7f,
+                new ConfigDescription("How hard a head hit muffles sound. 1 is point blank.", new AcceptableValueRange<float>(0.1f, 1f)));
             HearingLossDuration = Config.Bind("Audio", "Hearing Loss Duration", 30f,
-                new ConfigDescription("How many seconds sound stays muffled (no high frequencies) after the headshot or close explosion. Shorter for farther explosions",
-                    new AcceptableValueRange<float>(5f, 180f)));
+                new ConfigDescription("How many seconds sound stays muffled after shock. Shorter for farther explosions", new AcceptableValueRange<float>(5f, 180f)));
 
             // Misc
             MiscGrenadeStun = Config.Bind("Misc", "Frag Grenades Always Concuss", true,
