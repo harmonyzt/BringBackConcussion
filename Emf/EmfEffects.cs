@@ -25,7 +25,7 @@ namespace BringBackConcussion.Emf
 
     internal static class EmfEffects
     {
-        private static readonly Color TipGray = new Color(0.75f, 0.75f, 0.75f);
+        private static readonly Color TipGray = new Color(0.35f, 0.35f, 0.35f);
 
         private static EffectRegistration _hearingLoss;
         private static EffectRegistration _panic;
