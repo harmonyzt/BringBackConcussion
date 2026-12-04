@@ -6,7 +6,6 @@ using UnityEngine;
 
 namespace BringBackConcussion.Emf
 {
-    // Marker interfaces. EFT matches effects by class name and marker, so the network copies below must agree.
     public interface IBbcHearingLoss : IHealthEffect
     {
     }
@@ -27,8 +26,9 @@ namespace BringBackConcussion.Emf
     {
         private static readonly Color TipGray = new Color(0.35f, 0.35f, 0.35f);
 
-        private static EffectRegistration _hearingLoss;
-        private static EffectRegistration _panic;
+        // Keep these as object
+        private static object _hearingLoss;
+        private static object _panic;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool RegisterHearingLoss()
@@ -78,38 +78,43 @@ namespace BringBackConcussion.Emf
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool AddHearingLoss(ActiveHealthController health)
         {
-            return _hearingLoss.Add(health, EBodyPart.Head);
+            return _hearingLoss is EffectRegistration hearingLoss && hearingLoss.Add(health, EBodyPart.Head);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void RemoveHearingLoss(ActiveHealthController health)
         {
-            _hearingLoss.Remove(health, EBodyPart.Head);
+            if (_hearingLoss is EffectRegistration hearingLoss)
+            {
+                hearingLoss.Remove(health, EBodyPart.Head);
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool AddPanic(ActiveHealthController health)
         {
-            return _panic.Add(health, EBodyPart.Head);
+            return _panic is EffectRegistration panic && panic.Add(health, EBodyPart.Head);
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool HasPanic(ActiveHealthController health)
         {
-            return _panic.FindExisting(health, EBodyPart.Head) != null;
+            return _panic is EffectRegistration panic && panic.FindExisting(health, EBodyPart.Head) != null;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static void RemovePanic(ActiveHealthController health)
         {
-            _panic.Remove(health, EBodyPart.Head);
+            if (_panic is EffectRegistration panic)
+            {
+                panic.Remove(health, EBodyPart.Head);
+            }
         }
     }
 }
 
 namespace BringBackConcussion.Emf.NetworkEffects
 {
-    // How other Fika players see the effects on you
     public sealed class BbcHearingLoss : NetworkHealthController.Effect, IBbcHearingLoss, IEffectTriggersUIPanel
     {
     }

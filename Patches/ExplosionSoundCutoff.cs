@@ -78,7 +78,7 @@ namespace BringBackConcussion.Patches
             // Adding it again is harmless here so we do that anyways
             EmfSupport.StartHearingLoss(_player);
 
-            // Then no highs for a good while
+            // Then no (t)highs for a good while
             yield return Blend(betterAudio, linger, SettleTime);
             yield return Hold(betterAudio, lingerTime);
 
