@@ -5,12 +5,28 @@ using EFT.HealthSystem;
 
 namespace BringBackConcussion.Emf
 {
+    [Flags]
+    internal enum HearingLossSource
+    {
+        None = 0,
+        Explosion = 1,
+        Gunshot = 2,
+    }
+
     internal static class EmfSupport
     {
         internal const string FrameworkGuid = "com.eft.effectmanager";
 
         internal static bool HearingLossRegistered { get; private set; }
+        internal static bool EarDamageRegistered { get; private set; }
         internal static bool PanicRegistered { get; private set; }
+
+        private static HearingLossSource _hearingLossSources;
+        private static Player _hearingLossPlayer;
+
+        private static bool _earDamageActive;
+        private static Player _earDamagePlayer;
+        private static bool _earDamageAddWarned;
 
         internal static void Init()
         {
@@ -32,6 +48,15 @@ namespace BringBackConcussion.Emf
 
             try
             {
+                EarDamageRegistered = EmfEffects.RegisterEarDamage();
+            }
+            catch (Exception e)
+            {
+                // yes
+            }
+
+            try
+            {
                 PanicRegistered = EmfEffects.RegisterPanic();
             }
             catch (Exception e)
@@ -42,39 +67,122 @@ namespace BringBackConcussion.Emf
 
         internal static void StartHearingLoss(Player player)
         {
-            if (!HearingLossRegistered || player == null)
+            SetHearingLoss(player, HearingLossSource.Explosion, true);
+        }
+
+        internal static void StopHearingLoss(Player player)
+        {
+            SetHearingLoss(player, HearingLossSource.Explosion, false);
+        }
+
+        // Add/remove the hearing loss
+        internal static bool SetHearingLoss(Player player, HearingLossSource source, bool active)
+        {
+            if (!HearingLossRegistered || player == null || source == HearingLossSource.None)
             {
-                return;
+                return false;
+            }
+
+            // new raid = new player object
+            if (!ReferenceEquals(_hearingLossPlayer, player))
+            {
+                _hearingLossPlayer = player;
+                _hearingLossSources = HearingLossSource.None;
+            }
+
+            HearingLossSource before = _hearingLossSources;
+            _hearingLossSources = active ? before | source : before & ~source;
+
+            if (before == _hearingLossSources)
+            {
+                return _hearingLossSources != HearingLossSource.None;
             }
 
             try
             {
-                if (!EmfEffects.AddHearingLoss(player.ActiveHealthController) && Plugin.VerboseLogging.Value)
+                if (before == HearingLossSource.None)
                 {
-                    Plugin.LOGSource.LogInfo("Hearing loss was not added (not in a raid, or already dead).");
+                    if (!EmfEffects.AddHearingLoss(player.ActiveHealthController) && Plugin.VerboseLogging.Value)
+                    {
+                        Plugin.LOGSource.LogInfo("Hearing loss was not added.");
+                    }
+                }
+                else if (_hearingLossSources == HearingLossSource.None)
+                {
+                    EmfEffects.RemoveHearingLoss(player.ActiveHealthController);
                 }
             }
             catch (Exception e)
             {
                 // yup
             }
-        }
 
-        internal static void StopHearingLoss(Player player)
+            return _hearingLossSources != HearingLossSource.None;
+        }
+        
+        // Add/remove Ear Damage effect
+        internal static bool SetEarDamage(Player player, bool active)
         {
-            if (!HearingLossRegistered || player == null)
+            if (!EarDamageRegistered || player == null)
             {
-                return;
+                return false;
+            }
+
+            if (!ReferenceEquals(_earDamagePlayer, player))
+            {
+                _earDamagePlayer = player;
+                _earDamageActive = false;
+                _earDamageAddWarned = false;
+            }
+
+            if (!active)
+            {
+                if (_earDamageActive)
+                {
+                    _earDamageActive = false;
+
+                    try
+                    {
+                        EmfEffects.RemoveEarDamage(player.ActiveHealthController);
+                    }
+                    catch (Exception e)
+                    {
+                        // yup
+                    }
+                }
+
+                return false;
+            }
+
+            if (_earDamageActive)
+            {
+                return true;
             }
 
             try
             {
-                EmfEffects.RemoveHearingLoss(player.ActiveHealthController);
+                _earDamageActive = EmfEffects.AddEarDamage(player.ActiveHealthController);
+
+                if (_earDamageActive)
+                {
+                    _earDamageAddWarned = false;
+                }
+                else if (!_earDamageAddWarned)
+                {
+                    _earDamageAddWarned = true;
+
+                    if (Plugin.VerboseLogging.Value)
+                    {
+                        Plugin.LOGSource.LogInfo("Ear damage was not added.");
+                    }
+                }
             }
             catch (Exception e)
             {
-                // aha
+                _earDamageActive = false;
             }
+
+            return _earDamageActive;
         }
 
         // False means do it the EFT way
@@ -125,7 +233,8 @@ namespace BringBackConcussion.Emf
             }
             catch (Exception e)
             {
-                // wow hi
+                // This should never fail. And by never I mean never. There is possibly no way I have no safe guards down at EMF.
+                // And if it does somehow fail, let the Zeus strike me down from within.
             }
         }
     }

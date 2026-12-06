@@ -10,11 +10,19 @@ namespace BringBackConcussion.Emf
     {
     }
 
+    public interface IBbcEarDamage : IHealthEffect
+    {
+    }
+
     public interface IBbcPanic : IHealthEffect
     {
     }
 
     public sealed class BbcHearingLoss : ActiveHealthController.Effect, IBbcHearingLoss, IEffectTriggersUIPanel
+    {
+    }
+
+    public sealed class BbcEarDamage : ActiveHealthController.Effect, IBbcEarDamage, IEffectTriggersUIPanel
     {
     }
 
@@ -24,10 +32,11 @@ namespace BringBackConcussion.Emf
 
     internal static class EmfEffects
     {
-        private static readonly Color TipGray = new Color(0.35f, 0.35f, 0.35f);
+        private static readonly Color TipGray = new Color(0.65f, 0.65f, 0.65f);
 
         // Keep these as object
         private static object _hearingLoss;
+        private static object _earDamage;
         private static object _panic;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -36,7 +45,7 @@ namespace BringBackConcussion.Emf
             var options = new EffectOptions
             {
                 DisplayName = "Hearing loss",
-                Description = "Everything sounds very muffled and echo-y. You feel irritated. This may take a bit.",
+                Description = "The world sounds very muffled and echo-y. You feel irritated. This may take a bit.",
                 DescriptionColor = TipGray,
                 IconFilePath = "Resources/HearingLoss.png",
                 DelayTime = 0f,
@@ -53,6 +62,30 @@ namespace BringBackConcussion.Emf
             _hearingLoss = EffectsManager.RegisterEffect<BbcHearingLoss>(typeof(Plugin).Assembly, options);
 
             return _hearingLoss != null;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static bool RegisterEarDamage()
+        {
+            var options = new EffectOptions
+            {
+                DisplayName = "Ear damage",
+                Description = "Everything sounds unpleasantly dull. Make it go away.",
+                DescriptionColor = TipGray,
+                IconFilePath = "Resources/EarDamage.png",
+                DelayTime = 0f,
+                WorkTime = float.PositiveInfinity,
+                ResidueTime = 0f,
+                RemoveOnBodyPartDestroyed = false,
+                PersistAcrossRaids = false,
+                NetworkEffectType = typeof(NetworkEffects.BbcEarDamage)
+            };
+
+            options.SkillBuffs[ESkillId.Perception] = -5;
+
+            _earDamage = EffectsManager.RegisterEffect<BbcEarDamage>(typeof(Plugin).Assembly, options);
+
+            return _earDamage != null;
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -91,6 +124,21 @@ namespace BringBackConcussion.Emf
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static bool AddEarDamage(ActiveHealthController health)
+        {
+            return _earDamage is EffectRegistration earDamage && earDamage.Add(health, EBodyPart.Head);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void RemoveEarDamage(ActiveHealthController health)
+        {
+            if (_earDamage is EffectRegistration earDamage)
+            {
+                earDamage.Remove(health, EBodyPart.Head);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool AddPanic(ActiveHealthController health)
         {
             return _panic is EffectRegistration panic && panic.Add(health, EBodyPart.Head);
@@ -116,6 +164,10 @@ namespace BringBackConcussion.Emf
 namespace BringBackConcussion.Emf.NetworkEffects
 {
     public sealed class BbcHearingLoss : NetworkHealthController.Effect, IBbcHearingLoss, IEffectTriggersUIPanel
+    {
+    }
+
+    public sealed class BbcEarDamage : NetworkHealthController.Effect, IBbcEarDamage, IEffectTriggersUIPanel
     {
     }
 
