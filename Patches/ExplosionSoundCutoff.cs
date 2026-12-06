@@ -12,13 +12,11 @@ namespace BringBackConcussion.Patches
     /// </summary>
     internal static class ExplosionSoundCutoff
     {
-        private const float MuffledLowpass = 250f;
-        private const float MuffledDryDrop = -20f;
-        private const float MuffledSend = 0f;
-        private const float UnmuffledSend = -80f;
-
         // How long the sound takes to go from the shock 
         private const float SettleTime = 2.5f;
+
+        // When you die sound restores
+        private const float DeathFadeTime = 1.5f;
 
         private static Coroutine _routine;
         private static Player _player;
@@ -26,7 +24,6 @@ namespace BringBackConcussion.Patches
         // 0 = clear, 1 = fully muffled
         private static float _amount;
         private static float _lingerAmount;
-        private static bool _written;
 
         // 0 = edge of the radius
         // 1 = epicenter
@@ -75,6 +72,12 @@ namespace BringBackConcussion.Patches
             yield return Blend(betterAudio, peak, cutTime);
             yield return Hold(betterAudio, holdTime);
 
+            if (Interrupted(betterAudio))
+            {
+                yield return Release(betterAudio);
+                yield break;
+            }
+
             // Adding it again is harmless here so we do that anyways
             EmfSupport.StartHearingLoss(_player);
 
@@ -82,10 +85,39 @@ namespace BringBackConcussion.Patches
             yield return Blend(betterAudio, linger, SettleTime);
             yield return Hold(betterAudio, lingerTime);
 
+            if (Interrupted(betterAudio))
+            {
+                yield return Release(betterAudio);
+                yield break;
+            }
+
             // And a slow way back
             yield return Blend(betterAudio, 0f, fadeTime);
 
-            Finish(betterAudio);
+            yield return Release(betterAudio);
+        }
+
+        // Fade out if we died
+        private static IEnumerator Release(BetterAudio betterAudio)
+        {
+            float start = _amount;
+            float elapsed = 0f;
+
+            while (_amount > 0f && elapsed < DeathFadeTime && betterAudio != null && _player != null)
+            {
+                elapsed += Time.deltaTime;
+                _amount = Mathf.Lerp(start, 0f, elapsed / DeathFadeTime);
+                Write(_amount);
+
+                yield return new WaitForEndOfFrame();
+            }
+
+            Abort();
+        }
+
+        private static bool Interrupted(BetterAudio betterAudio)
+        {
+            return betterAudio == null || _player == null || _player.ActiveHealthController == null || !_player.ActiveHealthController.IsAlive;
         }
 
         private static IEnumerator Blend(BetterAudio betterAudio, float target, float duration)
@@ -95,14 +127,13 @@ namespace BringBackConcussion.Patches
 
             while (elapsed < duration)
             {
-                if (betterAudio == null)
+                if (Interrupted(betterAudio))
                 {
-                    Abort();
                     yield break;
                 }
 
                 _amount = Mathf.Lerp(start, target, elapsed / duration);
-                Write(betterAudio, _amount);
+                Write(_amount);
                 elapsed += Time.deltaTime;
 
                 // End of frame, so we land after EFT's own tinnitus writes and win
@@ -118,73 +149,34 @@ namespace BringBackConcussion.Patches
 
             while (elapsed < duration)
             {
-                if (betterAudio == null)
+                if (Interrupted(betterAudio))
                 {
-                    Abort();
                     yield break;
                 }
 
-                Write(betterAudio, _amount);
+                Write(_amount);
                 elapsed += Time.deltaTime;
 
                 yield return new WaitForEndOfFrame();
             }
         }
 
-        private static void Write(BetterAudio betterAudio, float amount)
+        private static void Write(float amount)
         {
-            amount = Mathf.Clamp01(amount * Plugin.MuffleLevel.Value);
-
-            var names = betterAudio.AudioMixerData;
-            if (betterAudio.Master == null || names == null)
-            {
-                return;
-            }
-
-            _written = true;
-
-            float open = AudioSettings.outputSampleRate / 2f;
-            float lowpass = Mathf.Exp(Mathf.Lerp(Mathf.Log(open), Mathf.Log(MuffledLowpass), amount));
-            float dry = Mathf.Lerp(0f, MuffledDryDrop, amount);
-            float send = Mathf.Lerp(UnmuffledSend, MuffledSend, Mathf.Sqrt(amount));
-
-            betterAudio.Master.SetFloat(names.WorldMixerLowpassFreq, lowpass);
-            betterAudio.Master.SetFloat(names.MainMixerVolume, dry);
-            betterAudio.Master.SetFloat(names.GunsMixerVolume, GunsDry(betterAudio) + dry);
-            betterAudio.Master.SetFloat(names.MainMixerTinnitusSendLevel, send);
-            betterAudio.Master.SetFloat(names.GunsMixerTinnitusSendLevel, send);
+            HearingMixer.SetExplosion(amount);
         }
 
-        private static void Finish(BetterAudio betterAudio)
-        {
-            if (_written && betterAudio != null && betterAudio.Master != null && betterAudio.AudioMixerData != null)
-            {
-                var names = betterAudio.AudioMixerData;
-
-                betterAudio.Master.SetFloat(names.WorldMixerLowpassFreq, AudioSettings.outputSampleRate / 2f);
-                betterAudio.Master.SetFloat(names.MainMixerVolume, 0f);
-                betterAudio.Master.SetFloat(names.GunsMixerVolume, GunsDry(betterAudio));
-                betterAudio.Master.SetFloat(names.MainMixerTinnitusSendLevel, UnmuffledSend);
-                betterAudio.Master.SetFloat(names.GunsMixerTinnitusSendLevel, UnmuffledSend);
-            }
-
-            EmfSupport.StopHearingLoss(_player);
-            Abort();
-        }
-
-        // Raid ended
+        // Done, dead, or the raid ended
         private static void Abort()
         {
+            EmfSupport.StopHearingLoss(_player);
+
             _amount = 0f;
             _lingerAmount = 0f;
-            _written = false;
             _player = null;
             _routine = null;
-        }
 
-        private static float GunsDry(BetterAudio betterAudio)
-        {
-            return betterAudio.CurrentHeadphonesTemplate != null ? betterAudio.CurrentHeadphonesTemplate.DryVolume : 0f;
+            HearingMixer.ResetExplosion();
         }
     }
 }
