@@ -69,15 +69,6 @@ namespace BringBackConcussion.Patches
                 {
                     ApplyPanic(__instance, activeHealthController);
                 }
-
-                // Roll for adrenaline (painkiller) based on player's stress resistance
-                if (activeHealthController.IsAlive && activeHealthController.FindActiveEffect<IPainKiller>() == null && RollForAdrenalineValues.ShouldGetAdrenaline(__instance))
-                {
-                    float adrenalineDuration = Plugin.AdrenalineDuration.Value;
-
-                    activeHealthController.AddStackableEffect<ActiveHealthController.PainKiller>(bodyPart: EBodyPart.Head, effectSourceItem: null, strength: 1f, delay: 0f,
-                        duration: adrenalineDuration, residueTime: null, initCallback: painKiller => painKiller.StoreValues(string.Empty, adrenalineDuration));
-                }
             }
             // Grenade Explosion
             else if (damageInfo is { DamageType: EDamageType.GrenadeFragment } or { DamageType: EDamageType.Explosion } or { DamageType: EDamageType.Artillery })
