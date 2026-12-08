@@ -35,9 +35,12 @@ namespace BringBackConcussion.Emf
         private static readonly Color TipGray = new Color(0.65f, 0.65f, 0.65f);
 
         // Keep these as object
+        // If you ever want to reference a soft dependency and use it, never use its interface. I am just stupid like that.
         private static object _hearingLoss;
         private static object _earDamage;
         private static object _panic;
+        private static object _gunshotVignette;
+        private static object _gunshotBlur;
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         internal static bool RegisterHearingLoss()
@@ -70,7 +73,7 @@ namespace BringBackConcussion.Emf
             var options = new EffectOptions
             {
                 DisplayName = "Ear damage",
-                Description = "Everything sounds unpleasantly dull. Make it go away.",
+                Description = "Everything sounds unpleasantly noisy. Should've brought headphones..?",
                 DescriptionColor = TipGray,
                 IconFilePath = "Resources/EarDamage.png",
                 DelayTime = 0f,
@@ -157,6 +160,81 @@ namespace BringBackConcussion.Emf
             {
                 panic.Remove(health, EBodyPart.Head);
             }
+        }
+
+        // Vignette (EMF)
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void UpdateGunshotVignette(float strength)
+        {
+            if (strength <= 0.0001f)
+            {
+                StopGunshotVignette();
+                return;
+            }
+
+            FastVignetteHandle vignette = _gunshotVignette as FastVignetteHandle;
+            if (vignette == null || !vignette.IsAlive)
+            {
+                vignette = FastVignette.Create(new FastVignetteOptions
+                {
+                    Color = Color.black,
+                    Range = 0.9f,
+                    Strength = 0f,
+                    FadeIn = 0.2f,
+                    FadeOut = 0.8f,
+                    SortingOrder = -100,
+                    UnscaledTime = false
+                });
+                _gunshotVignette = vignette;
+            }
+
+            vignette.SetStrength(strength);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void StopGunshotVignette()
+        {
+            (_gunshotVignette as FastVignetteHandle)?.Stop();
+            _gunshotVignette = null;
+        }
+
+        // Edge blur (EMF)
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void UpdateGunshotBlur(float strength, float blurSize)
+        {
+            if (strength <= 0.0001f)
+            {
+                StopGunshotBlur();
+                return;
+            }
+
+            BlurHandle blur = _gunshotBlur as BlurHandle;
+
+            if (blur == null || !blur.IsAlive)
+            {
+                blur = BlurEdges.Create(new BlurOptions
+                {
+                    Range = 0.9f,
+                    Strength = 0f,
+                    BlurSize = blurSize,
+                    FadeIn = 0.2f,
+                    FadeOut = 0.8f,
+
+                    UnscaledTime = false
+                });
+
+                _gunshotBlur = blur;
+            }
+
+            blur.BlurSize = blurSize;
+            blur.SetStrength(strength);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static void StopGunshotBlur()
+        {
+            (_gunshotBlur as BlurHandle)?.Stop();
+            _gunshotBlur = null;
         }
     }
 }

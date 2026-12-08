@@ -20,6 +20,8 @@ namespace BringBackConcussion.Emf
         internal static bool HearingLossRegistered { get; private set; }
         internal static bool EarDamageRegistered { get; private set; }
         internal static bool PanicRegistered { get; private set; }
+        internal static bool FastVignetteAvailable { get; private set; }
+        internal static bool BlurAvailable { get; private set; }
 
         private static HearingLossSource _hearingLossSources;
         private static Player _hearingLossPlayer;
@@ -35,6 +37,26 @@ namespace BringBackConcussion.Emf
                 //Plugin.LOGSource.LogInfo("Effects Manager Framework not found.");
 
                 return;
+            }
+
+            try
+            {
+                FastVignetteAvailable = Chainloader.PluginInfos[FrameworkGuid].Instance.GetType().Assembly
+                    .GetType("EFTEffectManager.FastVignette") != null;
+            }
+            catch (Exception)
+            {
+                FastVignetteAvailable = false;
+            }
+
+            try
+            {
+                BlurAvailable = Chainloader.PluginInfos[FrameworkGuid].Instance.GetType().Assembly
+                    .GetType("EFTEffectManager.BlurEdges") != null;
+            }
+            catch (Exception)
+            {
+                BlurAvailable = false;
             }
 
             try
@@ -235,6 +257,82 @@ namespace BringBackConcussion.Emf
             {
                 // This should never fail. And by never I mean never. There is possibly no way I have no safe guards down at EMF.
                 // And if it does somehow fail, let the Zeus strike me down from within.
+            }
+        }
+
+        /// <summary>
+        /// Drives the EMF gunshot vignette. Strength is the current muffle level, 0..1.
+        /// Does nothing when EMF or FastVignette is unavailable.
+        /// </summary>
+        internal static void UpdateGunshotVignette(float strength)
+        {
+            if (!FastVignetteAvailable)
+            {
+                return;
+            }
+
+            try
+            {
+                EmfEffects.UpdateGunshotVignette(strength);
+            }
+            catch (Exception)
+            {
+                // The framework is optional - never let a visual helper break the mod.
+            }
+        }
+
+        internal static void StopGunshotVignette()
+        {
+            if (!FastVignetteAvailable)
+            {
+                return;
+            }
+
+            try
+            {
+                EmfEffects.StopGunshotVignette();
+            }
+            catch (Exception)
+            {
+                // The framework is optional - never let a visual helper break the mod.
+            }
+        }
+
+        /// <summary>
+        /// Drives the EMF gunshot edge blur. Strength is the current muffle level, 0..1.
+        /// Does nothing when EMF or BlurEdges is unavailable.
+        /// </summary>
+        internal static void UpdateGunshotBlur(float strength, float blurSize)
+        {
+            if (!BlurAvailable)
+            {
+                return;
+            }
+
+            try
+            {
+                EmfEffects.UpdateGunshotBlur(strength, blurSize);
+            }
+            catch (Exception)
+            {
+                // The framework is optional - never let a visual helper break the mod.
+            }
+        }
+
+        internal static void StopGunshotBlur()
+        {
+            if (!BlurAvailable)
+            {
+                return;
+            }
+
+            try
+            {
+                EmfEffects.StopGunshotBlur();
+            }
+            catch (Exception)
+            {
+                // The framework is optional - never let a visual helper break the mod.
             }
         }
     }

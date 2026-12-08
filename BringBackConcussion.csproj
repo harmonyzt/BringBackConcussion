@@ -32,11 +32,11 @@
     <WarningLevel>4</WarningLevel>
   </PropertyGroup>
 
+    <ItemGroup>
+        <ProjectReference Include="..\EFTEffectManager\EFTEffectManager.csproj" />
+    </ItemGroup>
+
   <ItemGroup>
-    <Reference Include="EFTEffectManager">
-      <HintPath>..\EFTEffectManager\bin\Release\net472\EFTEffectManager.dll</HintPath>
-      <Private>False</Private>
-    </Reference>
     <Reference Include="DissonanceVoip">
       <HintPath>..\..\EscapeFromTarkov_Data\Managed\DissonanceVoip.dll</HintPath>
     </Reference>
@@ -121,6 +121,6 @@
   </ItemGroup>
 
   <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="copy &quot;$(TargetPath)&quot; &quot;$(ProjectDir)\..\..\BepInEx\plugins\$(TargetFileName)&quot;" />
+    <Exec Command="copy /Y &quot;$(TargetPath)&quot; &quot;$(ProjectDir)\..\..\BepInEx\plugins\$(TargetName)\$(TargetFileName)&quot;" />
   </Target>
 </Project>
