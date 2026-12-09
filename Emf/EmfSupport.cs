@@ -1,5 +1,4 @@
 using System;
-using BepInEx.Bootstrap;
 using EFT;
 using EFT.HealthSystem;
 

@@ -2,11 +2,11 @@
 using EFT;
 using EFT.HealthSystem;
 using EFT.Ballistics;
-using SPT.Reflection.Patching;
 using System.Reflection;
 using Comfort.Common;
 using HarmonyLib;
-using Systems.Effects;
+using Il2CppSystems.Effects;
+using SPTushonka.Reflection.Patching;
 
 namespace BringBackConcussion.Patches
 {

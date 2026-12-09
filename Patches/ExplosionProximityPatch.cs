@@ -5,7 +5,7 @@ using EFT;
 using EFT.HealthSystem;
 using EFT.InventoryLogic;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace BringBackConcussion.Patches
@@ -128,6 +128,8 @@ namespace BringBackConcussion.Patches
                     _tinnitusClipField = AccessTools.Field(typeof(Player), "_tinnitus");
 
                 AudioClip clip = _tinnitusClipField?.GetValue(player) as AudioClip;
+                
+                // Uh oh.
                 Singleton<BetterAudio>.Instance.StartTinnitusEffect(time, clip);
             }
             catch (Exception e)

@@ -3,7 +3,7 @@ using Comfort.Common;
 using EFT;
 using EFT.HealthSystem;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace BringBackConcussion.Patches

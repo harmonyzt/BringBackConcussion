@@ -1,14 +1,14 @@
 using System;
 using System.Reflection;
 using System.Threading.Tasks;
-using Systems.Effects;
 using EFT;
 using EFT.HealthSystem;
 using EFT.UI;
 using EFT.Ballistics;
 using Comfort.Common;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using Il2CppSystems.Effects;
+using SPTushonka.Reflection.Patching;
 using Random = System.Random;
 
 namespace BringBackConcussion.Patches

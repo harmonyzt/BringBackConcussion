@@ -1,6 +1,7 @@
 ﻿using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP;
 using BringBackConcussion.Audio;
 using BringBackConcussion.Emf;
 using BringBackConcussion.Patches;
@@ -9,9 +10,10 @@ namespace BringBackConcussion
 {
     [BepInPlugin("com.harmonyzt.BringBackConcussion", "Bring Back Concussion", "1.4.0")]
     [BepInDependency(EmfSupport.FrameworkGuid, BepInDependency.DependencyFlags.SoftDependency)]
-    public class Plugin : BaseUnityPlugin
+    public class Plugin : BasePlugin
     {
         public static ManualLogSource LOGSource;
+        internal static readonly ManualLogSource Log = Logger.CreateLogSource("EFTEffectManager");
         internal static Plugin Instance;
 
         // Config
@@ -77,7 +79,7 @@ namespace BringBackConcussion
         internal static ConfigEntry<bool> MiscHeadshotBlind;
         internal static ConfigEntry<float> MiscHeadshotStrengthEffect;
 
-        private void Awake()
+        public override void Load()
         {
             Instance = this;
 
@@ -202,7 +204,7 @@ namespace BringBackConcussion
                 new ConfigDescription("Log headshot/explosion contusion events and suppression. Useful for reporting stuff to the dev. Leave disabled for normal play"));
 
             // save the Logger to variable so we can use it elsewhere in the project
-            LOGSource = Logger;
+            LOGSource = Log;
 
             // Custom effects, only if Effects Manager Framework is installed
             EmfSupport.Init();
@@ -217,7 +219,7 @@ namespace BringBackConcussion
 
             BrownianNoise.Preload();
 
-            Logger.LogInfo("Bring Back Concussion is loaded!");
+            LOGSource.LogInfo("Bring Back Concussion is loaded!");
         }
     }
 }
