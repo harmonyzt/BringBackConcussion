@@ -1,17 +1,17 @@
 using System;
-using System.Collections;
+using System.Buffers.Binary;
 using System.IO;
 using System.Reflection;
 using Comfort.Common;
 using UnityEngine;
 using UnityEngine.Audio;
-using UnityEngine.Networking;
 
 namespace BringBackConcussion.Audio
 {
     internal static class BrownianNoise
     {
-        private const string ClipFileName = "brownian.ogg";
+        private const string ClipResource = "BringBackConcussion.BrownianPcm";
+        private const int ClipFrequency = 44100;
         private const float SeamFadeSeconds = 1f;
         private const float AudibleVolume = 0.02f;
         private const float TargetPeak = 0.8f;
@@ -21,7 +21,7 @@ namespace BringBackConcussion.Audio
         private static float _target;
         private static bool _loadStarted;
         private static AudioMixerGroup _mixerGroup;
-        
+
         internal static bool IsAudible => _source != null && _source.isPlaying && _source.clip != null && _source.volume >= AudibleVolume;
 
         internal static bool IsPlaying => _source != null && _source.isPlaying;
@@ -34,7 +34,14 @@ namespace BringBackConcussion.Audio
             }
 
             _loadStarted = true;
-            Plugin.StartCoroutine(LoadRoutine());
+            try
+            {
+                LoadClip();
+            }
+            catch (Exception exception)
+            {
+                Plugin.LOGSource.LogError($"[Bring Back Concussion] Could not load the brownian noise: {exception}");
+            }
         }
 
         internal static void SetTarget(float volume)
@@ -169,176 +176,91 @@ namespace BringBackConcussion.Audio
             _mixerGroup = group;
         }
 
-        private static IEnumerator LoadRoutine()
+        private static void LoadClip()
         {
-            string path = FindClipFile();
-            if (path == null)
+            using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(ClipResource);
+            if (stream == null || stream.Length == 0 || stream.Length % sizeof(short) != 0)
             {
-                Plugin.LOGSource.LogError($"[Bring Back Concussion] Could not find {ClipFileName} in a Resources folder.");
-                yield break;
+                throw new InvalidDataException("Missing or invalid brownian PCM resource.");
             }
 
-            UnityWebRequest request;
-            try
+            // The audio is mono
+            byte[] pcm = new byte[checked((int)stream.Length)];
+            stream.ReadExactly(pcm);
+
+            const int channels = 1;
+            const int frequency = ClipFrequency;
+            int sampleCount = pcm.Length / sizeof(short);
+            float[] samples = new float[sampleCount];
+            for (int i = 0; i < sampleCount; i++)
             {
-                request = UnityWebRequestMultimedia.GetAudioClip(new Uri(path).AbsoluteUri, AudioType.OGGVORBIS);
+                samples[i] = BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(i * sizeof(short), sizeof(short))) / 32768f;
             }
-            catch (Exception e)
+
+            // Normalize noise reliably audible
+            float peak = 0f;
+            for (int i = 0; i < samples.Length; i++)
             {
-                Plugin.LOGSource.LogError($"[Bring Back Concussion] Failed to open {path}: {e}");
-                yield break;
+                float value = Mathf.Abs(samples[i]);
+                if (value > peak)
+                {
+                    peak = value;
+                }
             }
 
-            using (request)
+            if (peak > 0.0001f)
             {
-                if (request.downloadHandler is DownloadHandlerAudioClip handler)
+                float gain = Mathf.Min(TargetPeak / peak, 8f);
+                if (Mathf.Abs(gain - 1f) > 0.01f)
                 {
-                    handler.streamAudio = false;
-                    handler.compressed = false;
-                }
-
-                yield return request.SendWebRequest();
-
-                if (request.result != UnityWebRequest.Result.Success)
-                {
-                    Plugin.LOGSource.LogError($"[Bring Back Concussion] Failed to load {path}: {request.error}");
-                    yield break;
-                }
-
-                AudioClip raw = null;
-                try
-                {
-                    raw = DownloadHandlerAudioClip.GetContent(request);
-                }
-                catch (Exception e)
-                {
-                    Plugin.LOGSource.LogError($"[Bring Back Concussion] Failed to decode {path}: {e}");
-                }
-
-                if (raw == null)
-                {
-                    yield break;
-                }
-
-                if (raw.loadState != AudioDataLoadState.Loaded)
-                {
-                    raw.LoadAudioData();
-
-                    while (raw.loadState == AudioDataLoadState.Loading)
+                    for (int i = 0; i < samples.Length; i++)
                     {
-                        yield return null;
+                        samples[i] = Mathf.Clamp(samples[i] * gain, -1f, 1f);
                     }
                 }
-
-                if (raw.loadState != AudioDataLoadState.Loaded)
-                {
-                    Plugin.LOGSource.LogError($"[Bring Back Concussion] {ClipFileName} did not finish loading.");
-                    UnityEngine.Object.Destroy(raw);
-                    yield break;
-                }
-
-                int sampleCount = raw.samples;
-                int channels = raw.channels;
-                int frequency = raw.frequency;
-
-                if (sampleCount <= 0 || channels <= 0 || frequency <= 0)
-                {
-                    Plugin.LOGSource.LogError($"[Bring Back Concussion] {ClipFileName} decoded to an empty clip.");
-                    UnityEngine.Object.Destroy(raw);
-                    yield break;
-                }
-
-                float[] samples = new float[sampleCount * channels];
-                if (!raw.GetData(samples, 0))
-                {
-                    Plugin.LOGSource.LogWarning("[Bring Back Concussion] Could not read brownian samples; ring disabled.");
-                    UnityEngine.Object.Destroy(raw);
-                    yield break;
-                }
-
-                UnityEngine.Object.Destroy(raw);
-
-                // Normalize noise reliably audible
-                float peak = 0f;
-                for (int i = 0; i < samples.Length; i++)
-                {
-                    float value = Mathf.Abs(samples[i]);
-                    if (value > peak)
-                    {
-                        peak = value;
-                    }
-                }
-
-                if (peak > 0.0001f)
-                {
-                    float gain = Mathf.Min(TargetPeak / peak, 8f);
-                    if (Mathf.Abs(gain - 1f) > 0.01f)
-                    {
-                        for (int i = 0; i < samples.Length; i++)
-                        {
-                            samples[i] = Mathf.Clamp(samples[i] * gain, -1f, 1f);
-                        }
-                    }
-                }
-
-                int fade = Mathf.Clamp((int)(SeamFadeSeconds * frequency), 1, Mathf.Max(1, sampleCount / 3));
-                int length = sampleCount - fade;
-                float[] output;
-
-                if (length <= fade)
-                {
-                    output = samples;
-                    length = sampleCount;
-                }
-                else
-                {
-                    output = new float[length * channels];
-                    Array.Copy(samples, output, length * channels);
-
-                    // continuous looping
-                    for (int i = 0; i < fade; i++)
-                    {
-                        float t = (float)i / fade;
-
-                        for (int c = 0; c < channels; c++)
-                        {
-                            float head = samples[i * channels + c];
-                            float tail = samples[(length + i) * channels + c];
-                            output[i * channels + c] = tail * (1f - t) + head * t;
-                        }
-                    }
-                }
-
-                _clip = new BrownianClip
-                {
-                    Name = "bbc_brownian",
-                    Samples = output,
-                    SampleCount = length,
-                    Channels = channels,
-                    Frequency = frequency
-                };
-
-                if (Plugin.VerboseLogging.Value)
-                {
-                    Plugin.LOGSource.LogInfo($"[Bring Back Concussion] Loaded {ClipFileName} ({length / (float)frequency:F2}s, {channels}ch) from {path}");
-                }
             }
-        }
 
-        private static string FindClipFile()
-        {
-            try
+            int fade = Mathf.Clamp((int)(SeamFadeSeconds * frequency), 1, Mathf.Max(1, sampleCount / 3));
+            int length = sampleCount - fade;
+            float[] output;
+
+            if (length <= fade)
             {
-                string assemblyFolder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
-
-                return Path.Combine(assemblyFolder, "Resources");
+                output = samples;
+                length = sampleCount;
             }
-            catch (Exception e)
+            else
             {
-                Plugin.LOGSource.LogError($"[Bring Back Concussion] Error locating {ClipFileName}: {e}");
+                output = new float[length * channels];
+                Array.Copy(samples, output, length * channels);
+
+                // continuous looping
+                for (int i = 0; i < fade; i++)
+                {
+                    float t = (float)i / fade;
+
+                    for (int c = 0; c < channels; c++)
+                    {
+                        float head = samples[i * channels + c];
+                        float tail = samples[(length + i) * channels + c];
+                        output[i * channels + c] = tail * (1f - t) + head * t;
+                    }
+                }
             }
 
-            return null;
+            _clip = new BrownianClip
+            {
+                Name = "bbc_brownian",
+                Samples = output,
+                SampleCount = length,
+                Channels = channels,
+                Frequency = frequency
+            };
+
+            if (Plugin.VerboseLogging.Value)
+            {
+                Plugin.LOGSource.LogInfo($"[Bring Back Concussion] Loaded brownian noise ({length / (float)frequency:F2}s).");
+            }
         }
     }
 
@@ -369,7 +291,14 @@ namespace BringBackConcussion.Audio
                 return null;
             }
 
-            rebuilt.SetData(Samples, 0);
+            if (!rebuilt.SetData(Samples, 0))
+            {
+                UnityEngine.Object.Destroy(rebuilt);
+                Plugin.LOGSource.LogError("[Bring Back Concussion] Could not upload the brownian samples.");
+                Samples = null;
+                return null;
+            }
+
             rebuilt.hideFlags = HideFlags.DontUnloadUnusedAsset;
             Clip = rebuilt;
 

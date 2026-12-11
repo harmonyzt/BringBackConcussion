@@ -1,5 +1,7 @@
+using System.Collections.Generic;
 using Comfort.Common;
 using UnityEngine;
+using UnityEngine.Audio;
 
 namespace BringBackConcussion.Patches
 {
@@ -8,120 +10,123 @@ namespace BringBackConcussion.Patches
         private const float MuffledLowpass = 250f;
         private const float MuffledDryDrop = -20f;
         private const float MuffledSend = 0f;
-        private const float UnmuffledSend = -80f;
+        private const float SendFadeSeconds = 0.08f;
 
-        // All are from 0 to 1, 1 is fully muffled
+        private static readonly Dictionary<string, float> OriginalValues = new();
+        private static AudioMixer _mixer;
         private static float _explosion;
         private static float _gunshot;
-        private static bool _written;
+        private static float _gunshotSend;
+        private static float _lastUpdate;
 
         internal static void SetExplosion(float amount)
         {
             _explosion = Mathf.Clamp01(amount);
-            Apply();
+            UpdateMixer();
         }
 
         internal static void SetGunshot(float amount)
         {
             _gunshot = Mathf.Clamp01(amount);
-            Apply();
+            UpdateMixer();
         }
 
         internal static void ResetExplosion()
         {
-            _explosion = 0f;
-            ApplyOrRestore();
+            SetExplosion(0f);
         }
 
         internal static void ResetGunshot()
         {
-            _gunshot = 0f;
-            ApplyOrRestore();
+            SetGunshot(0f);
         }
 
-        private static void ApplyOrRestore()
+        private static void UpdateMixer()
         {
-            if (_explosion <= 0f && _gunshot <= 0f)
+            float level = Plugin.MuffleLevel.Value;
+            float amount = Mathf.Clamp01((_explosion + _gunshot) * level);
+            if (amount <= 0f)
             {
                 Restore();
+                _gunshotSend = 0f;
+                return;
             }
-            else
-            {
-                Apply();
-            }
-        }
 
-        private static void Apply()
-        {
             if (!Singleton<BetterAudio>.Instantiated)
             {
                 return;
             }
 
-            BetterAudio betterAudio = Singleton<BetterAudio>.Instance;
-            if (betterAudio == null || betterAudio.Master == null || betterAudio.AudioMixerData == null)
+            BetterAudio audio = Singleton<BetterAudio>.Instance;
+            if (audio == null || audio.Master == null || audio.AudioMixerData == null)
             {
                 return;
             }
 
-            var names = betterAudio.AudioMixerData;
-            float amount = Mathf.Clamp01((_explosion + _gunshot) * Plugin.MuffleLevel.Value);
-
-            _written = true;
-
-            float open = AudioSettings.outputSampleRate / 2f;
-            float lowpass = Mathf.Exp(Mathf.Lerp(Mathf.Log(open), Mathf.Log(MuffledLowpass), amount));
-            float dry = Mathf.Lerp(0f, MuffledDryDrop, amount);
-
-            // Feed from gunshots only if fully muffled
-            float sendAmount = Mathf.Clamp01(_explosion * Plugin.MuffleLevel.Value);
-            if (GunshotSoundCutoff.IsFullyMuffled())
+            float now = Time.unscaledTime;
+            if (_mixer != audio.Master)
             {
-                sendAmount = amount;
+                Restore();
+                _mixer = audio.Master;
+                _gunshotSend = 0f;
+                _lastUpdate = now;
             }
 
-            float send = Mathf.Lerp(UnmuffledSend, MuffledSend, Mathf.Sqrt(sendAmount));
+            float explosionSend = Mathf.Clamp01(_explosion * level);
+            float targetSend = GunshotSoundCutoff.IsFullyMuffled() ? amount - explosionSend : 0f;
+            _gunshotSend = Mathf.MoveTowards(_gunshotSend, targetSend, (now - _lastUpdate) / SendFadeSeconds);
+            _lastUpdate = now;
 
-            betterAudio.Master.SetFloat(names.WorldMixerLowpassFreq, lowpass);
-            betterAudio.Master.SetFloat(names.MainMixerVolume, dry);
-            betterAudio.Master.SetFloat(names.GunsMixerVolume, GunsDry(betterAudio) + dry);
-            betterAudio.Master.SetFloat(names.MainMixerTinnitusSendLevel, send);
-            betterAudio.Master.SetFloat(names.GunsMixerTinnitusSendLevel, send);
+            float send = Mathf.Sqrt(Mathf.Clamp01(explosionSend + _gunshotSend));
+            var names = audio.AudioMixerData;
+
+            Write(names.WorldMixerLowpassFreq, MuffledLowpass, amount, logarithmic: true);
+            Write(names.MainMixerVolume, MuffledDryDrop, amount, relative: true);
+            Write(names.GunsMixerVolume, MuffledDryDrop, amount, relative: true);
+            Write(names.MainMixerTinnitusSendLevel, MuffledSend, send);
+            Write(names.GunsMixerTinnitusSendLevel, MuffledSend, send);
+        }
+
+        private static void Write(string name, float target, float amount, bool relative = false, bool logarithmic = false)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return;
+            }
+
+            bool hasOriginal = OriginalValues.TryGetValue(name, out float original);
+            if (!hasOriginal && !_mixer.GetFloat(name, out original))
+            {
+                return;
+            }
+
+            float value = Mathf.Lerp(original, relative ? original + target : target, amount);
+            if (logarithmic && original > 0f)
+            {
+                value = Mathf.Exp(Mathf.Lerp(Mathf.Log(original), Mathf.Log(target), amount));
+            }
+
+            if (_mixer.SetFloat(name, value) && !hasOriginal)
+            {
+                OriginalValues.Add(name, original);
+            }
         }
 
         private static void Restore()
         {
-            if (!_written)
+            if (_mixer != null)
             {
-                return;
+                foreach (KeyValuePair<string, float> entry in OriginalValues)
+                {
+                    if (!_mixer.SetFloat(entry.Key, entry.Value))
+                    {
+                        Plugin.LOGSource.LogWarning($"[Bring Back Concussion] Could not restore mixer parameter {entry.Key}.");
+                    }
+                }
             }
 
-            if (!Singleton<BetterAudio>.Instantiated)
-            {
-                _written = false;
-                return;
-            }
-
-            BetterAudio betterAudio = Singleton<BetterAudio>.Instance;
-            if (betterAudio == null || betterAudio.Master == null || betterAudio.AudioMixerData == null)
-            {
-                return;
-            }
-
-            var names = betterAudio.AudioMixerData;
-
-            betterAudio.Master.SetFloat(names.WorldMixerLowpassFreq, AudioSettings.outputSampleRate / 2f);
-            betterAudio.Master.SetFloat(names.MainMixerVolume, 0f);
-            betterAudio.Master.SetFloat(names.GunsMixerVolume, GunsDry(betterAudio));
-            betterAudio.Master.SetFloat(names.MainMixerTinnitusSendLevel, UnmuffledSend);
-            betterAudio.Master.SetFloat(names.GunsMixerTinnitusSendLevel, UnmuffledSend);
-
-            _written = false;
-        }
-
-        private static float GunsDry(BetterAudio betterAudio)
-        {
-            return betterAudio.CurrentHeadphonesTemplate != null ? betterAudio.CurrentHeadphonesTemplate.DryVolume : 0f;
+            OriginalValues.Clear();
+            _mixer = null;
         }
     }
 }
