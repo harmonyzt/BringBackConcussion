@@ -1,10 +1,14 @@
-﻿using BepInEx;
+﻿using System.Collections;
+using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Configuration;
 using BepInEx.Unity.IL2CPP;
+using BepInEx.Unity.IL2CPP.Utils;
 using BringBackConcussion.Audio;
 using BringBackConcussion.Emf;
 using BringBackConcussion.Patches;
+using Il2CppInterop.Runtime.Injection;
+using UnityEngine;
 
 namespace BringBackConcussion
 {
@@ -13,15 +17,15 @@ namespace BringBackConcussion
     public class Plugin : BasePlugin
     {
         public static ManualLogSource LOGSource;
-        internal static readonly ManualLogSource Log = Logger.CreateLogSource("EFTEffectManager");
+        internal static new readonly ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("BringBackConcussion");
         internal static Plugin Instance;
+        public Runner Runner;
 
         // Config
         internal static ConfigEntry<float> ConcussionStrength;
         internal static ConfigEntry<int> ConcussionDuration;
         internal static ConfigEntry<bool> TinnitusEffect;
         internal static ConfigEntry<bool> EnableHSSound;
-        internal static ConfigEntry<bool> PlayDeathUISound;
         internal static ConfigEntry<bool> IgnoreTinnitusEquipmentChecks;
         internal static ConfigEntry<bool> EnablePanic;
         internal static ConfigEntry<float> PanicStressResistanceXp;
@@ -83,6 +87,14 @@ namespace BringBackConcussion
         {
             Instance = this;
 
+            // Make ourselves a Mono runner
+            if (!ClassInjector.IsTypeRegisteredInIl2Cpp<Runner>())
+            {
+                ClassInjector.RegisterTypeInIl2Cpp<Runner>();
+            }
+
+            Runner = AddComponent<Runner>();
+
             // Configuration - Main
             ConcussionStrength = Config.Bind("General", "Concussion Strength", 0.75f,
                 new ConfigDescription("Determines the strength of concussion effect", new AcceptableValueRange<float>(0.3f, 1.0f)));
@@ -107,7 +119,6 @@ namespace BringBackConcussion
             // Audio
             EnableHSSound = Config.Bind("Audio", "Enable Death Headshot Sound", true,
                 new ConfigDescription("Enable/Disable visor/helmet hit sound effect upon death from headshot"));
-            PlayDeathUISound = Config.Bind("Audio", "Enable Death UI Sound", true, new ConfigDescription("Enable/Disable death UI sound"));
             MiscPickRandomSound = Config.Bind("Audio", "Use More Random Helmet Hit Sounds", true,
                 new ConfigDescription("If disabled, will not use random range for sounds to pick and just use one sound"));
             ExplosionSoundCutoff = Config.Bind("Audio", "Cut Off Sound On Explosion", true,
@@ -160,15 +171,17 @@ namespace BringBackConcussion
             GunshotCaliberScaling = Config.Bind("Hearing Damage", "Caliber Scaling", true,
                 new ConfigDescription("On: a .50 cal hurts more than a 9mm. Off: every shot muffs your hearing the same."));
             CaliberEnergyReference = Config.Bind("Hearing Damage", "Caliber Reference Energy", 1000f,
-                new ConfigDescription("A round with this much muzzle speed counts as 1x. Lower it to make weaker guns louder.",
-                    new AcceptableValueRange<float>(50f, 50000f)));
+                new ConfigDescription("A round with this much muzzle speed counts as 1x. Lower it to make weaker guns louder.", new AcceptableValueRange<float>(50f, 50000f)));
             CaliberEnergyPower = Config.Bind("Hearing Damage", "Caliber Energy Power", 0.5f,
-                new ConfigDescription("0.5: a round with 4x (for example) the energy hits only 2x as hard. 1.0: 4x energy = 4x as hard. Lower to bring all guns closer together; higher to make big guns feel much worse.",
+                new ConfigDescription(
+                    "0.5: a round with 4x (for example) the energy hits only 2x as hard. 1.0: 4x energy = 4x as hard. Lower to bring all guns closer together; higher to make big guns feel much worse.",
                     new AcceptableValueRange<float>(0.1f, 2f)));
             CaliberMinMultiplier = Config.Bind("Hearing Damage", "Caliber Min Multiplier", 0.25f,
-                new ConfigDescription("The quietest a shot can ever be. 0.25 means even a tiny round still counts as at least 25% of normal.", new AcceptableValueRange<float>(0f, 5f)));
+                new ConfigDescription("The quietest a shot can ever be. 0.25 means even a tiny round still counts as at least 25% of normal.",
+                    new AcceptableValueRange<float>(0f, 5f)));
             CaliberMaxMultiplier = Config.Bind("Hearing Damage", "Caliber Max Multiplier", 4f,
-                new ConfigDescription("The loudest a shot can ever be. 4 means even a giant round counts as at most 4x normal, so one shot can't instantly max you out.", new AcceptableValueRange<float>(0f, 20f)));
+                new ConfigDescription("The loudest a shot can ever be. 4 means even a giant round counts as at most 4x normal, so one shot can't instantly max you out.",
+                    new AcceptableValueRange<float>(0f, 20f)));
             GunshotVignette = Config.Bind("Hearing Damage", "Gunshot Vignette", true,
                 new ConfigDescription("Darken the screen edges as gunshot muffling builds up. Requires EFT Effect Manager 1.3 or newer."));
             GunshotVignetteStrength = Config.Bind("Hearing Damage", "Gunshot Vignette Strength", 0.75f,
@@ -180,7 +193,8 @@ namespace BringBackConcussion
             GunshotBlurSize = Config.Bind("Hearing Damage", "Gunshot Blur Size", 1f,
                 new ConfigDescription("Blur radius. 0 is a light blur, 1 is a strong blur.", new AcceptableValueRange<float>(0f, 1f)));
             RingStartMuffle = Config.Bind("Hearing Damage", "Noise Start at Muffle Level", 0.990f,
-                new ConfigDescription("Gunshot muffling level needed before shots add to the Ear damage. Near 1 means do when fully muffled", new AcceptableValueRange<float>(0.05f, 1f)));
+                new ConfigDescription("Gunshot muffling level needed before shots add to the Ear damage. Near 1 means do when fully muffled",
+                    new AcceptableValueRange<float>(0.05f, 1f)));
             RingRampSeconds = Config.Bind("Hearing Damage", "Noise Ramp Seconds", 24f,
                 new ConfigDescription("Time needed for the noise to reach full volume. Higher means the noise grows more slowly with each shot",
                     new AcceptableValueRange<float>(1f, 120f)));
@@ -221,5 +235,22 @@ namespace BringBackConcussion
 
             LOGSource.LogInfo("Bring Back Concussion is loaded!");
         }
+
+        internal static Coroutine StartCoroutine(IEnumerator routine)
+        {
+            return Instance?.Runner?.StartCoroutine(routine);
+        }
+
+        internal static void StopCoroutine(Coroutine routine)
+        {
+            if (routine != null)
+            {
+                Instance?.Runner?.StopCoroutine(routine);
+            }
+        }
+    }
+
+    public class Runner : MonoBehaviour
+    {
     }
 }

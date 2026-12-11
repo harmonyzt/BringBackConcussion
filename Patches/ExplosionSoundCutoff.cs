@@ -51,11 +51,11 @@ namespace BringBackConcussion.Patches
 
             if (_routine != null)
             {
-                Plugin.Instance.StopCoroutine(_routine);
+                Plugin.StopCoroutine(_routine);
             }
 
             _player = player;
-            _routine = Plugin.Instance.StartCoroutine(MuffleRoutine(betterAudio, closeness, peak, linger));
+            _routine = Plugin.StartCoroutine(MuffleRoutine(betterAudio, closeness, peak, linger));
         }
 
         private static IEnumerator MuffleRoutine(BetterAudio betterAudio, float closeness, float peak, float linger)

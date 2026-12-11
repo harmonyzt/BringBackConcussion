@@ -1,72 +1,109 @@
 using System.Reflection;
-using Comfort.Common;
 using EFT;
 using EFT.HealthSystem;
 using HarmonyLib;
 using SPTushonka.Reflection.Patching;
-using UnityEngine;
 
 namespace BringBackConcussion.Patches
 {
+    /// <summary>
+    /// SPT 5.0 it is now ContusionHearingAccumulator, which drives TinnitusHearingEffect
+    /// </summary>
     public class OnTinnitusPatch : ModulePatch
     {
-        private static FieldInfo _tinnitusField;
-
         protected override MethodBase GetTargetMethod()
         {
-            return AccessTools.Method(typeof(Player), nameof(Player.TryStartContusion));
+            return AccessTools.Method(typeof(EffectsController.ContusionHearingAccumulator), nameof(EffectsController.ContusionHearingAccumulator.AddEffect),
+                new[] { typeof(IHealthEffect) });
         }
 
         [PatchPrefix]
-        private static bool Prefix(Player __instance, ref float time)
+        private static bool Prefix(EffectsController.ContusionHearingAccumulator __instance, IHealthEffect effect)
         {
-            if (!__instance.IsYourPlayer)
+            Player player = __instance?._controller?.player;
+
+            // Only the local player should get tinnitus.
+            if (player == null || !player.IsYourPlayer)
             {
                 if (Plugin.VerboseLogging.Value)
+                {
                     Logger.LogInfo("[Bring Back Concussion] Skipping tinnitus for non-local player.");
+                }
+
                 return false;
             }
 
-            // Tinnitus is disabled
+            bool ignoreEquipment = Plugin.IgnoreTinnitusEquipmentChecks.Value;
+
+            // Tinnitus is disabled.
             if (!Plugin.TinnitusEffect.Value)
             {
                 return false;
             }
 
-            // Mitigate tinnitus at all costs if you got contused and flashed at the same time
-            if (Plugin.MiscMitigateGrenadeFlashTinnitus.Value && IsFlashed(__instance))
+            // Mitigate tinnitus at all costs if you got contused and flashed at the same time.
+            if (Plugin.MiscMitigateGrenadeFlashTinnitus.Value && IsFlashed(player))
             {
                 if (Plugin.VerboseLogging.Value)
-                    Logger.LogInfo("[Bring Back Concussion] Tinnitus suppressed while flashed.");
-                return false;
-            }
-
-            // If "Ignore Equipment Checks" is enabled, bypass whatever fuckery BSG put inside the tinnitus play
-            if (Plugin.IgnoreTinnitusEquipmentChecks.Value)
-            {
-                if (_tinnitusField == null)
-                    _tinnitusField = AccessTools.Field(typeof(Player), "_tinnitus");
-
-                if (!Singleton<BetterAudio>.Instantiated)
                 {
-                    if (Plugin.VerboseLogging.Value)
-                        Logger.LogInfo("[Bring Back Concussion] BetterAudio not ready, skipping tinnitus.");
-                    return false;
+                    Logger.LogInfo("[Bring Back Concussion] Tinnitus suppressed while flashed.");
                 }
 
-                var tinnitus = _tinnitusField?.GetValue(__instance) as AudioClip;
-
-                if (Plugin.VerboseLogging.Value)
-                    Logger.LogInfo($"[Bring Back Concussion] Starting tinnitus for {time:F2}s");
-
-                Singleton<BetterAudio>.Instance.StartTinnitusEffect(time, tinnitus);
-
-                // skip the original method
                 return false;
             }
 
-            // Let the original method fire normally
+            // Force the ring
+            if (ignoreEquipment)
+            {
+                ForceTinnitus(__instance, effect);
+
+                return false;
+            }
+
+            // Let fire normally
             return true;
+        }
+
+        private static void ForceTinnitus(EffectsController.ContusionHearingAccumulator accumulator, IHealthEffect effect)
+        {
+            try
+            {
+                try
+                {
+                    var active = accumulator.ActiveEffects;
+                    if (active != null && !active.Contains(effect))
+                    {
+                        active.Add(effect);
+                    }
+
+                    accumulator.Enabled = true;
+                    accumulator.UpdateAmount();
+                }
+                catch (System.Exception e)
+                {
+                    Logger.LogError($"[Bring Back Concussion] Tinnitus accumulator update error: {e}");
+                }
+
+                var hearing = accumulator._hearingEffect;
+                if (hearing == null)
+                    return;
+
+                float duration = effect.WorkStateTime;
+                if (duration <= 0f)
+                    duration = Plugin.ConcussionDuration.Value;
+
+                hearing.SetDuration(duration);
+                hearing.Enable(0f);
+
+                if (Plugin.VerboseLogging.Value)
+                {
+                    Logger.LogInfo($"[Bring Back Concussion] Starting tinnitus for {duration:F2}s (equipment checks ignored)");
+                }
+            }
+            catch (System.Exception e)
+            {
+                Logger.LogError($"[Bring Back Concussion] ForceTinnitus error: {e}");
+            }
         }
 
         // Check whether the player is currently flashed
@@ -74,9 +111,12 @@ namespace BringBackConcussion.Patches
         {
             ActiveHealthController healthController = player.ActiveHealthController;
             if (healthController == null)
+            {
                 return false;
+            }
 
             ActiveHealthController.Stun stun = healthController.FindActiveEffect<ActiveHealthController.Stun>(EBodyPart.Head);
+
             return stun != null && stun.Strength > 0f;
         }
     }

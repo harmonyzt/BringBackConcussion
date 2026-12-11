@@ -3,7 +3,6 @@ using System.Reflection;
 using Comfort.Common;
 using EFT;
 using EFT.HealthSystem;
-using EFT.InventoryLogic;
 using HarmonyLib;
 using SPTushonka.Reflection.Patching;
 using UnityEngine;
@@ -88,53 +87,13 @@ namespace BringBackConcussion.Patches
             {
                 activeHealthController.DoStun(1, 0);
             }
-
-            // Applies the concussion effect - tinnitus is started from it
-            // Because whatever the fuck BSG is doing with this, and I am tired it just makes 0 sense why'd you start tinnitus just from DoContusion
+            
             activeHealthController.DoContusion(Plugin.ConcussionDuration.Value, Plugin.ConcussionStrength.Value);
-
-            // Play the tinnitus ring directly because fuck ugly BSG code
-            TryStartTinnitus(player, Plugin.ConcussionDuration.Value);
 
             // Roll for panic based on player's stress resistance
             if (RollForPanicValues.ShouldPanic(player))
             {
                 PanicHandler.Apply(player, activeHealthController);
-            }
-        }
-
-        private static FieldInfo _tinnitusClipField;
-
-        // Start the tinnitus ring directly through BetterAudio
-        private static void TryStartTinnitus(Player player, float time)
-        {
-            try
-            {
-                if (!Plugin.TinnitusEffect.Value)
-                    return;
-
-                // Mitigate tinnitus only while actually flashed and concussed alltogether
-                if (Plugin.MiscMitigateGrenadeFlashTinnitus.Value && OnTinnitusPatch.IsFlashed(player))
-                    return;
-
-                // Respect the headset here
-                if (!Plugin.IgnoreTinnitusEquipmentChecks.Value && player.Equipment.GetSlot(EquipmentSlot.Earpiece).ContainedItem is Headphones)
-                    return;
-
-                if (!Singleton<BetterAudio>.Instantiated)
-                    return;
-
-                if (_tinnitusClipField == null)
-                    _tinnitusClipField = AccessTools.Field(typeof(Player), "_tinnitus");
-
-                AudioClip clip = _tinnitusClipField?.GetValue(player) as AudioClip;
-                
-                // Uh oh.
-                Singleton<BetterAudio>.Instance.StartTinnitusEffect(time, clip);
-            }
-            catch (Exception e)
-            {
-                Logger.LogError($"[Bring Back Concussion] TryStartTinnitus error: {e}");
             }
         }
     }

@@ -95,7 +95,7 @@ namespace BringBackConcussion.Patches
 
             if (_routine == null)
             {
-                _routine = Plugin.Instance.StartCoroutine(DecayRoutine());
+                _routine = Plugin.StartCoroutine(DecayRoutine());
             }
         }
 

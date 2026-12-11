@@ -1,15 +1,12 @@
 using System;
 using System.Reflection;
-using System.Threading.Tasks;
 using EFT;
 using EFT.HealthSystem;
-using EFT.UI;
 using EFT.Ballistics;
 using Comfort.Common;
 using HarmonyLib;
 using Il2CppSystems.Effects;
 using SPTushonka.Reflection.Patching;
-using Random = System.Random;
 
 namespace BringBackConcussion.Patches
 {
@@ -24,20 +21,19 @@ namespace BringBackConcussion.Patches
 
         private static readonly MaterialType[] HeadshotMaterials = { MaterialType.Helmet, MaterialType.GlassVisor, MaterialType.HelmetRicochet };
 
-        private static readonly FieldInfo PlayerField = AccessTools.Field(typeof(ActiveHealthController), "Player");
-
         protected override MethodBase GetTargetMethod()
         {
             return AccessTools.Method(typeof(ActiveHealthController), nameof(ActiveHealthController.Kill));
         }
 
         [PatchPrefix]
-        private static async void Prefix(ActiveHealthController __instance, EDamageType damageType)
+        private static void Prefix(ActiveHealthController __instance, EDamageType damageType)
         {
             try
             {
                 // Allow AI to die normally
-                if (PlayerField?.GetValue(__instance) is not Player player || player.IsAI || !player.IsYourPlayer)
+                Player player = __instance.Player;
+                if (player == null || player.IsAI || !player.IsYourPlayer)
                     return;
 
                 // Check cooldown
@@ -77,28 +73,6 @@ namespace BringBackConcussion.Patches
                         _lastPlayTime = DateTime.Now;
 
                         // Logger.LogInfo($"[Bring Back Concussion] Selected sound index: {randomIndex}, Name: {selectedSound.name}");
-                    }
-                }
-
-                // Play UI sound
-                if (Plugin.PlayDeathUISound.Value && !_soundPlayed)
-                {
-                    _soundPlayed = true;
-                    _lastPlayTime = DateTime.Now;
-
-                    // Simulate Live death UI sound (afair it plays with some kind of delay)
-                    var random = new Random();
-                    int delayMilliseconds = random.Next(1500, 4500);
-
-                    await Task.Delay(delayMilliseconds);
-
-                    if (Singleton<GUISounds>.Instantiated)
-                    {
-                        Singleton<GUISounds>.Instance.PlayUISound(EUISoundType.PlayerIsDead);
-                    }
-                    else if (Plugin.VerboseLogging.Value)
-                    {
-                        Logger.LogInfo("[Bring Back Concussion] GUISounds not ready, skipping death UI sound.");
                     }
                 }
             }

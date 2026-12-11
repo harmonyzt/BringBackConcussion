@@ -69,6 +69,10 @@
       <HintPath>$(SPTPath)\BepInEx\interop\Comfort.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="CoreServices">
+      <HintPath>$(SPTPath)\BepInEx\interop\CoreServices.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="Diz.Binding">
       <HintPath>$(SPTPath)\BepInEx\interop\Diz.Binding.dll</HintPath>
       <Private>false</Private>
@@ -137,7 +141,15 @@
       <HintPath>$(SPTPath)\BepInEx\interop\UnityEngine.UIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="UnityEngine.UIModule">
+    <Reference Include="UnityEngine.UnityWebRequestModule">
+      <HintPath>$(SPTPath)\BepInEx\interop\UnityEngine.UnityWebRequestModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UnityWebRequestAudioModule">
+      <HintPath>$(SPTPath)\BepInEx\interop\UnityEngine.UnityWebRequestAudioModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="DissonanceVoip">
       <HintPath>$(SPTPath)\BepInEx\interop\DissonanceVoip.dll</HintPath>
       <Private>false</Private>
     </Reference>

@@ -13,8 +13,6 @@ namespace BringBackConcussion.Patches
     /// </summary>
     internal class VanillaExplosionConcussionPatch : ModulePatch
     {
-        private static FieldInfo _playerField;
-
         protected override MethodBase GetTargetMethod()
         {
             return AccessTools.Method(typeof(ActiveHealthController), nameof(ActiveHealthController.DoContusion));
@@ -29,12 +27,8 @@ namespace BringBackConcussion.Patches
                     return true;
 
                 // Only apply to local player
-                if (_playerField == null)
-                {
-                    _playerField = AccessTools.Field(typeof(ActiveHealthController), "Player");
-                }
-
-                if (_playerField?.GetValue(__instance) is not Player player || !player.IsYourPlayer)
+                Player player = __instance.Player;
+                if (player == null || !player.IsYourPlayer)
                 {
                     return true;
                 }

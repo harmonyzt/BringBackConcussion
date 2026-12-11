@@ -5,6 +5,7 @@ using System.Reflection;
 using Comfort.Common;
 using UnityEngine;
 using UnityEngine.Audio;
+using UnityEngine.Networking;
 
 namespace BringBackConcussion.Audio
 {
@@ -20,9 +21,7 @@ namespace BringBackConcussion.Audio
         private static float _target;
         private static bool _loadStarted;
         private static AudioMixerGroup _mixerGroup;
-
-        internal static bool Loaded => _clip != null && _clip.GetClip() != null;
-
+        
         internal static bool IsAudible => _source != null && _source.isPlaying && _source.clip != null && _source.volume >= AudibleVolume;
 
         internal static bool IsPlaying => _source != null && _source.isPlaying;
@@ -35,7 +34,7 @@ namespace BringBackConcussion.Audio
             }
 
             _loadStarted = true;
-            Plugin.Instance.StartCoroutine(LoadRoutine());
+            Plugin.StartCoroutine(LoadRoutine());
         }
 
         internal static void SetTarget(float volume)

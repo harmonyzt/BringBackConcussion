@@ -1,4 +1,5 @@
 using System;
+using BepInEx.Unity.IL2CPP;
 using EFT;
 using EFT.HealthSystem;
 
@@ -31,7 +32,7 @@ namespace BringBackConcussion.Emf
 
         internal static void Init()
         {
-            if (!Chainloader.PluginInfos.ContainsKey(FrameworkGuid))
+            if (!IL2CPPChainloader.Instance.Plugins.TryGetValue(FrameworkGuid, out var emfInfo) || emfInfo.Instance == null)
             {
                 //Plugin.LOGSource.LogInfo("Effects Manager Framework not found.");
 
@@ -40,8 +41,7 @@ namespace BringBackConcussion.Emf
 
             try
             {
-                FastVignetteAvailable = Chainloader.PluginInfos[FrameworkGuid].Instance.GetType().Assembly
-                    .GetType("EFTEffectManager.FastVignette") != null;
+                FastVignetteAvailable = emfInfo.Instance.GetType().Assembly.GetType("EFTEffectManager.FastVignette") != null;
             }
             catch (Exception)
             {
@@ -50,8 +50,7 @@ namespace BringBackConcussion.Emf
 
             try
             {
-                BlurAvailable = Chainloader.PluginInfos[FrameworkGuid].Instance.GetType().Assembly
-                    .GetType("EFTEffectManager.BlurEdges") != null;
+                BlurAvailable = emfInfo.Instance.GetType().Assembly.GetType("EFTEffectManager.BlurEdges") != null;
             }
             catch (Exception)
             {
@@ -62,7 +61,7 @@ namespace BringBackConcussion.Emf
             {
                 HearingLossRegistered = EmfEffects.RegisterHearingLoss();
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 // yes
             }
@@ -71,7 +70,7 @@ namespace BringBackConcussion.Emf
             {
                 EarDamageRegistered = EmfEffects.RegisterEarDamage();
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 // yes
             }
@@ -80,7 +79,7 @@ namespace BringBackConcussion.Emf
             {
                 PanicRegistered = EmfEffects.RegisterPanic();
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 // yes
             }
@@ -133,14 +132,14 @@ namespace BringBackConcussion.Emf
                     EmfEffects.RemoveHearingLoss(player.ActiveHealthController);
                 }
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 // yup
             }
 
             return _hearingLossSources != HearingLossSource.None;
         }
-        
+
         // Add/remove Ear Damage effect
         internal static bool SetEarDamage(Player player, bool active)
         {
@@ -166,7 +165,7 @@ namespace BringBackConcussion.Emf
                     {
                         EmfEffects.RemoveEarDamage(player.ActiveHealthController);
                     }
-                    catch (Exception e)
+                    catch (Exception)
                     {
                         // yup
                     }
@@ -198,7 +197,7 @@ namespace BringBackConcussion.Emf
                     }
                 }
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 _earDamageActive = false;
             }
@@ -218,7 +217,7 @@ namespace BringBackConcussion.Emf
             {
                 return EmfEffects.AddPanic(health);
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 return false;
             }
@@ -252,7 +251,7 @@ namespace BringBackConcussion.Emf
             {
                 EmfEffects.RemovePanic(health);
             }
-            catch (Exception e)
+            catch (Exception)
             {
                 // This should never fail. And by never I mean never. There is possibly no way I have no safe guards down at EMF.
                 // And if it does somehow fail, let the Zeus strike me down from within.
