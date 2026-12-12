@@ -1,8 +1,7 @@
 using System;
-using System.Buffers.Binary;
 using System.IO;
-using System.Reflection;
 using Comfort.Common;
+using NVorbis;
 using UnityEngine;
 using UnityEngine.Audio;
 
@@ -10,8 +9,7 @@ namespace BringBackConcussion.Audio
 {
     internal static class BrownianNoise
     {
-        private const string ClipResource = "BringBackConcussion.BrownianPcm";
-        private const int ClipFrequency = 44100;
+        private const string ClipFileName = "brownian.ogg";
         private const float SeamFadeSeconds = 1f;
         private const float AudibleVolume = 0.02f;
         private const float TargetPeak = 0.8f;
@@ -178,24 +176,35 @@ namespace BringBackConcussion.Audio
 
         private static void LoadClip()
         {
-            using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(ClipResource);
-            if (stream == null || stream.Length == 0 || stream.Length % sizeof(short) != 0)
+            string pluginFolder = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+            string path = Path.Combine(pluginFolder, "Resources", ClipFileName);
+
+            using var reader = new VorbisReader(path);
+
+            int channels = reader.Channels;
+            int frequency = reader.SampleRate;
+
+            float[] samples = new float[checked((int)(reader.TotalSamples * channels))];
+            int samplesRead = 0;
+
+            while (samplesRead < samples.Length)
             {
-                throw new InvalidDataException("Missing or invalid brownian PCM resource.");
+                int count = reader.ReadSamples(samples, samplesRead, samples.Length - samplesRead);
+                if (count == 0)
+                {
+                    break;
+                }
+
+                samplesRead += count;
             }
 
-            // The audio is mono
-            byte[] pcm = new byte[checked((int)stream.Length)];
-            stream.ReadExactly(pcm);
-
-            const int channels = 1;
-            const int frequency = ClipFrequency;
-            int sampleCount = pcm.Length / sizeof(short);
-            float[] samples = new float[sampleCount];
-            for (int i = 0; i < sampleCount; i++)
+            int sampleCount = samplesRead / channels;
+            if (sampleCount == 0)
             {
-                samples[i] = BinaryPrimitives.ReadInt16LittleEndian(pcm.AsSpan(i * sizeof(short), sizeof(short))) / 32768f;
+                throw new InvalidDataException($"No audio samples in {path}.");
             }
+
+            Array.Resize(ref samples, sampleCount * channels);
 
             // Normalize noise reliably audible
             float peak = 0f;
@@ -259,7 +268,7 @@ namespace BringBackConcussion.Audio
 
             if (Plugin.VerboseLogging.Value)
             {
-                Plugin.LOGSource.LogInfo($"[Bring Back Concussion] Loaded brownian noise ({length / (float)frequency:F2}s).");
+                Plugin.LOGSource.LogInfo($"[Bring Back Concussion] Loaded {path} ({length / (float)frequency:F2}s).");
             }
         }
     }

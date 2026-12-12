@@ -7,28 +7,26 @@ namespace BringBackConcussion.Patches
 {
     internal static class HearingMixer
     {
-        private const float MuffledLowpass = 250f;
-        private const float MuffledDryDrop = -20f;
-        private const float MuffledSend = 0f;
-        private const float SendFadeSeconds = 0.08f;
+        private const float MuffledLowpass = 1400f;
+        private const float MuffledDryDrop = -8f;
+        private const float ExplosionSendLimit = -18f;
+        private const float AttackSeconds = 0.12f;
 
         private static readonly Dictionary<string, float> OriginalValues = new();
         private static AudioMixer _mixer;
         private static float _explosion;
         private static float _gunshot;
-        private static float _gunshotSend;
-        private static float _lastUpdate;
+        private static float _muffle;
+        private static float _explosionSend;
 
         internal static void SetExplosion(float amount)
         {
             _explosion = Mathf.Clamp01(amount);
-            UpdateMixer();
         }
 
         internal static void SetGunshot(float amount)
         {
             _gunshot = Mathf.Clamp01(amount);
-            UpdateMixer();
         }
 
         internal static void ResetExplosion()
@@ -41,14 +39,17 @@ namespace BringBackConcussion.Patches
             SetGunshot(0f);
         }
 
-        private static void UpdateMixer()
+        internal static void Tick()
         {
             float level = Plugin.MuffleLevel.Value;
-            float amount = Mathf.Clamp01((_explosion + _gunshot) * level);
-            if (amount <= 0f)
+            float target = Mathf.Clamp01((_explosion + _gunshot) * level);
+            float step = Time.unscaledDeltaTime / AttackSeconds;
+            _muffle = Mathf.MoveTowards(_muffle, target, step);
+            _explosionSend = Mathf.MoveTowards(_explosionSend, Mathf.Clamp01(_explosion * level), step);
+
+            if (_muffle <= 0f && _explosionSend <= 0f)
             {
                 Restore();
-                _gunshotSend = 0f;
                 return;
             }
 
@@ -63,28 +64,35 @@ namespace BringBackConcussion.Patches
                 return;
             }
 
-            float now = Time.unscaledTime;
             if (_mixer != audio.Master)
             {
                 Restore();
                 _mixer = audio.Master;
-                _gunshotSend = 0f;
-                _lastUpdate = now;
             }
 
-            float explosionSend = Mathf.Clamp01(_explosion * level);
-            float targetSend = GunshotSoundCutoff.IsFullyMuffled() ? amount - explosionSend : 0f;
-            _gunshotSend = Mathf.MoveTowards(_gunshotSend, targetSend, (now - _lastUpdate) / SendFadeSeconds);
-            _lastUpdate = now;
-
-            float send = Mathf.Sqrt(Mathf.Clamp01(explosionSend + _gunshotSend));
             var names = audio.AudioMixerData;
+            Write(names.WorldMixerLowpassFreq, MuffledLowpass, _muffle, logarithmic: true);
+            Write(names.MainMixerVolume, MuffledDryDrop, _muffle, relative: true);
+            Write(names.GunsMixerVolume, MuffledDryDrop, _muffle, relative: true);
 
-            Write(names.WorldMixerLowpassFreq, MuffledLowpass, amount, logarithmic: true);
-            Write(names.MainMixerVolume, MuffledDryDrop, amount, relative: true);
-            Write(names.GunsMixerVolume, MuffledDryDrop, amount, relative: true);
-            Write(names.MainMixerTinnitusSendLevel, MuffledSend, send);
-            Write(names.GunsMixerTinnitusSendLevel, MuffledSend, send);
+            if (_explosionSend > 0f)
+            {
+                Write(names.MainMixerTinnitusSendLevel, ExplosionSendLimit, _explosionSend);
+                Write(names.GunsMixerTinnitusSendLevel, ExplosionSendLimit, _explosionSend);
+            }
+            else
+            {
+                RestoreParameter(names.MainMixerTinnitusSendLevel);
+                RestoreParameter(names.GunsMixerTinnitusSendLevel);
+            }
+        }
+
+        private static void RestoreParameter(string name)
+        {
+            if (!string.IsNullOrEmpty(name) && OriginalValues.TryGetValue(name, out float original) && _mixer.SetFloat(name, original))
+            {
+                OriginalValues.Remove(name);
+            }
         }
 
         private static void Write(string name, float target, float amount, bool relative = false, bool logarithmic = false)
@@ -101,9 +109,18 @@ namespace BringBackConcussion.Patches
             }
 
             float value = Mathf.Lerp(original, relative ? original + target : target, amount);
-            if (logarithmic && original > 0f)
+            if (logarithmic)
             {
+                if (original <= target)
+                {
+                    return;
+                }
+
                 value = Mathf.Exp(Mathf.Lerp(Mathf.Log(original), Mathf.Log(target), amount));
+            }
+            else if (!relative)
+            {
+                value = Mathf.Lerp(original, Mathf.Max(original, target), amount);
             }
 
             if (_mixer.SetFloat(name, value) && !hasOriginal)

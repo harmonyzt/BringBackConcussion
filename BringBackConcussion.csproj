@@ -141,14 +141,6 @@
       <HintPath>$(SPTPath)\BepInEx\interop\UnityEngine.UIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="UnityEngine.UnityWebRequestModule">
-      <HintPath>$(SPTPath)\BepInEx\interop\UnityEngine.UnityWebRequestModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.UnityWebRequestAudioModule">
-      <HintPath>$(SPTPath)\BepInEx\interop\UnityEngine.UnityWebRequestAudioModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
     <Reference Include="DissonanceVoip">
       <HintPath>$(SPTPath)\BepInEx\interop\DissonanceVoip.dll</HintPath>
       <Private>false</Private>
@@ -156,10 +148,16 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Resources\" />
+    <Reference Include="NVorbis">
+      <HintPath>Dependencies\NVorbis.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
   </ItemGroup>
 
-  <Target Name="PostBuild" AfterTargets="PostBuildEvent">
-    <Exec Command="copy /Y &quot;$(TargetPath)&quot; &quot;$(ProjectDir)\..\..\BepInEx\plugins\$(TargetName)\$(TargetFileName)&quot;" />
+  <Target Name="PostBuild" AfterTargets="PostBuildEvent" Condition="'$(SkipPluginCopy)' != 'true'">
+    <Copy SourceFiles="$(TargetPath);$(TargetDir)NVorbis.dll;Dependencies\LICENSE.NVorbis.txt"
+          DestinationFolder="$(SPTPath)\BepInEx\plugins\$(TargetName)" />
+    <Copy SourceFiles="@(None->WithMetadataValue('RelativeDir', 'Resources\'))"
+          DestinationFolder="$(SPTPath)\BepInEx\plugins\$(TargetName)\Resources" />
   </Target>
 </Project>
