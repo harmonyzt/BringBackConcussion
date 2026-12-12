@@ -3,7 +3,6 @@ using BepInEx;
 using BepInEx.Logging;
 using BepInEx.Configuration;
 using BepInEx.Unity.IL2CPP;
-using BepInEx.Unity.IL2CPP.Utils;
 using BringBackConcussion.Audio;
 using BringBackConcussion.Emf;
 using BringBackConcussion.Patches;
