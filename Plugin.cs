@@ -96,15 +96,15 @@ namespace BringBackConcussion
             Runner = AddComponent<Runner>();
 
             // Configuration - Main
-            ConcussionStrength = Config.Bind("General", "Concussion Strength", 0.75f,
+            ConcussionStrength = Config.Bind("General", "Concussion Strength", 0.85f,
                 new ConfigDescription("Determines the strength of concussion effect", new AcceptableValueRange<float>(0.3f, 1.0f)));
-            ConcussionDuration = Config.Bind("General", "Concussion Duration", 5,
+            ConcussionDuration = Config.Bind("General", "Concussion Duration", 10,
                 new ConfigDescription("Determines how long the concussion lasts in seconds", new AcceptableValueRange<int>(1, 120)));
             TinnitusEffect = Config.Bind("General", "Tinnitus Effect", false,
                 new ConfigDescription(
                     "Enable/Disable tinnitus effect (tinnitus only occurs if no headset is equipped). To suppress tinnitus while flashed, keep Always Mitigate Tinnitus Effect checked"));
             EnablePanic = Config.Bind("General", "Panic", true, new ConfigDescription("Enable/Disable the chance of your character to panic under certain scenarios"));
-            IgnoreTinnitusEquipmentChecks = Config.Bind("Misc", "Ignore Tinnitus Equipment Checks", false,
+            IgnoreTinnitusEquipmentChecks = Config.Bind("Misc", "Ignore Tinnitus Equipment Checks", true,
                 new ConfigDescription("If enabled, tinnitus will play even if you have headset equipped. Overrides Tinnitus Effect setting when enabled."));
             ExplosionConcussion = Config.Bind("General", "Concussion From Nearby Explosions", true,
                 new ConfigDescription(
@@ -174,7 +174,7 @@ namespace BringBackConcussion
                 new ConfigDescription("A round with this much muzzle speed counts as 1x. Lower it to make weaker guns louder.", new AcceptableValueRange<float>(50f, 50000f)));
             CaliberEnergyPower = Config.Bind("Hearing Damage", "Caliber Energy Power", 0.5f,
                 new ConfigDescription(
-                    "0.5: a round with 4x (for example) the energy hits only 2x as hard. 1.0: 4x energy = 4x as hard. Lower to bring all guns closer together; higher to make big guns feel much worse.",
+                    "0.5: a round with 4x (for example) the energy hits only 2x as hard. 1.0: 4x energy = 4x as hard. Lower to bring all guns closer together, higher to make big guns feel much worse.",
                     new AcceptableValueRange<float>(0.1f, 2f)));
             CaliberMinMultiplier = Config.Bind("Hearing Damage", "Caliber Min Multiplier", 0.25f,
                 new ConfigDescription("The quietest a shot can ever be. 0.25 means even a tiny round still counts as at least 25% of normal.",
@@ -183,11 +183,11 @@ namespace BringBackConcussion
                 new ConfigDescription("The loudest a shot can ever be. 4 means even a giant round counts as at most 4x normal, so one shot can't instantly max you out.",
                     new AcceptableValueRange<float>(0f, 20f)));
             GunshotVignette = Config.Bind("Hearing Damage", "Gunshot Vignette", true,
-                new ConfigDescription("Darken the screen edges as gunshot muffling builds up. Requires EFT Effect Manager 1.3 or newer."));
+                new ConfigDescription("Darken the screen edges as gunshot muffling builds up. Requires Effects Manager Framework 1.3 or newer."));
             GunshotVignetteStrength = Config.Bind("Hearing Damage", "Gunshot Vignette Strength", 0.75f,
                 new ConfigDescription("Maximum darkness of the gunshot vignette.", new AcceptableValueRange<float>(0f, 1f)));
             GunshotBlur = Config.Bind("Hearing Damage", "Gunshot Blur", true,
-                new ConfigDescription("Blur the screen edges as gunshot muffling builds up. Requires EFT Effect Manager 1.3 or newer."));
+                new ConfigDescription("Blur the screen edges as gunshot muffling builds up. Requires Effects Manager Framework 1.3 or newer."));
             GunshotBlurStrength = Config.Bind("Hearing Damage", "Gunshot Blur Strength", 1f,
                 new ConfigDescription("Maximum opacity of the gunshot edge blur.", new AcceptableValueRange<float>(0f, 1f)));
             GunshotBlurSize = Config.Bind("Hearing Damage", "Gunshot Blur Size", 1f,
@@ -212,7 +212,7 @@ namespace BringBackConcussion
             MiscHeadshotBlind = Config.Bind("Misc", "Headshots Blinds You", false, new ConfigDescription("Enable/Disable blindness by headshots"));
             MiscHeadshotStrengthEffect = Config.Bind("Misc", "Headshot Blindness Strength", 0.85f,
                 new ConfigDescription("Enable/Disable strength of the blindness upon receiving headshot (very sensitive!)", new AcceptableValueRange<float>(0.1f, 1.5f)));
-            MiscMitigateGrenadeFlashTinnitus = Config.Bind("Misc", "Always Mitigate Tinnitus Effect", true,
+            MiscMitigateGrenadeFlashTinnitus = Config.Bind("Misc", "Always Mitigate Tinnitus Effect", false,
                 new ConfigDescription("If enabled, tinnitus will not play while (or at all times) you are flashed and concussed at the same time"));
             VerboseLogging = Config.Bind("Misc", "Verbose Logging", false,
                 new ConfigDescription("Log headshot/explosion contusion events and suppression. Useful for reporting stuff to the dev. Leave disabled for normal play"));
