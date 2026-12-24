@@ -53,7 +53,7 @@ namespace BringBackConcussion.Patches
                     activeHealthController.DoStun(1, 0);
                 }
 
-                activeHealthController.DoContusion(Plugin.ConcussionDuration.Value, Plugin.ConcussionStrength.Value);
+                VanillaExplosionConcussionPatch.Contuse(activeHealthController);
 
                 // Play crack sound effect upon head hit
                 TryPlayHeadHitSound(__instance);
@@ -88,10 +88,7 @@ namespace BringBackConcussion.Patches
                 // Apply concussion
                 if (Plugin.MiscGrenadeStun.Value)
                 {
-                    float concussionStrength = Plugin.ConcussionStrength.Value;
-                    float concussionDuration = Plugin.ConcussionDuration.Value;
-
-                    activeHealthController.DoContusion(concussionDuration, concussionStrength);
+                    VanillaExplosionConcussionPatch.Contuse(activeHealthController);
                 }
 
                 // Roll for panic based on stress resistance

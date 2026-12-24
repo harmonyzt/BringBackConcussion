@@ -88,7 +88,7 @@ namespace BringBackConcussion.Patches
                 activeHealthController.DoStun(1, 0);
             }
             
-            activeHealthController.DoContusion(Plugin.ConcussionDuration.Value, Plugin.ConcussionStrength.Value);
+            VanillaExplosionConcussionPatch.Contuse(activeHealthController);
 
             // Roll for panic based on player's stress resistance
             if (RollForPanicValues.ShouldPanic(player))
