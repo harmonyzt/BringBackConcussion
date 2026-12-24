@@ -21,8 +21,7 @@ namespace BringBackConcussion.Patches
         private static float _amount;
 
         // Shots add to this, time slowly removes
-        // TODO: Not really a tinnitus anymore, but muffle. But oh well, now it's tinnitus.
-        private static float _tinnitusSeconds;
+        private static float _muffleSeconds;
 
         private static bool _earDamageActive;
         private static bool _hearingLossActive;
@@ -72,11 +71,6 @@ namespace BringBackConcussion.Patches
             if (gain <= 0f)
             {
                 return;
-            }
-
-            if (Plugin.VerboseLogging.Value)
-            {
-                Plugin.LOGSource.LogInfo($"[Bring Back Concussion] Gunshot muffle +{gain:F4} (caliber {caliberName} x{caliberFactor:F2})");
             }
 
             _player = local;
@@ -204,9 +198,9 @@ namespace BringBackConcussion.Patches
             }
 
             float added = Plugin.GunshotTinnitusDurationPerShot.Value * Mathf.Clamp01(strength);
-            _tinnitusSeconds = Mathf.Min(_tinnitusSeconds + added, Plugin.GunshotTinnitusMaxDuration.Value);
+            _muffleSeconds = Mathf.Min(_muffleSeconds + added, Plugin.GunshotTinnitusMaxDuration.Value);
 
-            if (_tinnitusSeconds <= 0f)
+            if (_muffleSeconds <= 0f)
             {
                 return;
             }
@@ -214,17 +208,12 @@ namespace BringBackConcussion.Patches
             BrownianNoise.Preload();
             BrownianNoise.SetTarget(NoiseVolume());
             BrownianNoise.Tick();
-
-            if (Plugin.VerboseLogging.Value)
-            {
-                Plugin.LOGSource.LogInfo($"[Bring Back Concussion] Gunshot ring {_tinnitusSeconds:F1}s (muffle {_amount:F2})");
-            }
         }
 
         private static float NoiseVolume()
         {
             // Grows a little with every shot and tapers off the same way as the ring drains.
-            float level = Mathf.Clamp01(_tinnitusSeconds / Plugin.RingRampSeconds.Value);
+            float level = Mathf.Clamp01(_muffleSeconds / Plugin.RingRampSeconds.Value);
 
             return Plugin.GunshotTinnitusVolume.Value * Mathf.SmoothStep(0f, 1f, level);
         }
@@ -267,7 +256,7 @@ namespace BringBackConcussion.Patches
 
                 if (_earDamageActive && Plugin.VerboseLogging.Value)
                 {
-                    Plugin.LOGSource.LogInfo($"[Bring Back Concussion] Ear damage effect on (ring {_tinnitusSeconds:F1}s).");
+                    Plugin.LOGSource.LogInfo($"[Bring Back Concussion] Ear damage effect on (ring {_muffleSeconds:F1}s).");
                 }
             }
             else if (_earDamageActive && !audible)
@@ -321,17 +310,17 @@ namespace BringBackConcussion.Patches
                 UpdateVisuals();
                 UpdateHearingLoss(_player);
 
-                if (_tinnitusSeconds > 0f)
+                if (_muffleSeconds > 0f)
                 {
-                    _tinnitusSeconds = Plugin.TinnitusEffect.Value ? Mathf.Max(0f, _tinnitusSeconds - deltaTime) : 0f;
+                    _muffleSeconds = Plugin.TinnitusEffect.Value ? Mathf.Max(0f, _muffleSeconds - deltaTime) : 0f;
                 }
 
-                BrownianNoise.SetTarget(_tinnitusSeconds > 0f ? NoiseVolume() : 0f);
+                BrownianNoise.SetTarget(_muffleSeconds > 0f ? NoiseVolume() : 0f);
                 BrownianNoise.Tick();
                 UpdateEarDamage(_player);
 
                 // Let the noise fade all the way out before tearing everything down
-                if (_amount <= 0f && _tinnitusSeconds <= 0f && !BrownianNoise.IsPlaying)
+                if (_amount <= 0f && _muffleSeconds <= 0f && !BrownianNoise.IsPlaying)
                 {
                     Reset();
                     yield break;
@@ -346,7 +335,7 @@ namespace BringBackConcussion.Patches
             float start = _amount;
             float elapsed = 0f;
 
-            _tinnitusSeconds = 0f;
+            _muffleSeconds = 0f;
             BrownianNoise.SetTarget(0f);
 
             // muffle over DeathFadeTime. Stop if the raid stops (duh)
@@ -392,7 +381,7 @@ namespace BringBackConcussion.Patches
             EmfSupport.StopGunshotBlur();
 
             _amount = 0f;
-            _tinnitusSeconds = 0f;
+            _muffleSeconds = 0f;
             _player = null;
             _routine = null;
 

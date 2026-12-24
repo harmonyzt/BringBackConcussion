@@ -11,8 +11,15 @@ namespace BringBackConcussion.Patches
         private const float MuffledDryDrop = -8f;
         private const float ExplosionSendLimit = -18f;
         private const float AttackSeconds = 0.12f;
+        private const float ExternalChangeTolerance = 0.01f;
 
-        private static readonly Dictionary<string, float> OriginalValues = new();
+        private sealed class ParameterState
+        {
+            public float Original;
+            public float Written;
+        }
+
+        private static readonly Dictionary<string, ParameterState> States = new();
         private static AudioMixer _mixer;
         private static float _explosion;
         private static float _gunshot;
@@ -89,25 +96,52 @@ namespace BringBackConcussion.Patches
 
         private static void RestoreParameter(string name)
         {
-            if (!string.IsNullOrEmpty(name) && OriginalValues.TryGetValue(name, out float original) && _mixer.SetFloat(name, original))
+            if (string.IsNullOrEmpty(name) || _mixer == null || !States.TryGetValue(name, out ParameterState state))
             {
-                OriginalValues.Remove(name);
+                return;
+            }
+
+            States.Remove(name);
+            RestoreState(name, state);
+        }
+
+        private static void RestoreState(string name, ParameterState state)
+        {
+            if (!_mixer.GetFloat(name, out float current))
+            {
+                return;
+            }
+
+            // Something else owns the value now..
+            if (Mathf.Abs(current - state.Written) > ExternalChangeTolerance)
+            {
+                return;
+            }
+
+            if (!_mixer.SetFloat(name, state.Original))
+            {
+                Plugin.LOGSource.LogWarning($"[Bring Back Concussion] Could not restore mixer parameter {name}.");
             }
         }
 
         private static void Write(string name, float target, float amount, bool relative = false, bool logarithmic = false)
         {
-            if (string.IsNullOrEmpty(name))
+            if (string.IsNullOrEmpty(name) || !_mixer.GetFloat(name, out float current))
             {
                 return;
             }
 
-            bool hasOriginal = OriginalValues.TryGetValue(name, out float original);
-            if (!hasOriginal && !_mixer.GetFloat(name, out original))
+            if (!States.TryGetValue(name, out ParameterState state))
             {
-                return;
+                state = new ParameterState { Original = current };
+            }
+            else if (Mathf.Abs(current - state.Written) > ExternalChangeTolerance)
+            {
+                // Use the new value as the base
+                state.Original = current;
             }
 
+            float original = state.Original;
             float value = Mathf.Lerp(original, relative ? original + target : target, amount);
             if (logarithmic)
             {
@@ -123,9 +157,10 @@ namespace BringBackConcussion.Patches
                 value = Mathf.Lerp(original, Mathf.Max(original, target), amount);
             }
 
-            if (_mixer.SetFloat(name, value) && !hasOriginal)
+            if (_mixer.SetFloat(name, value))
             {
-                OriginalValues.Add(name, original);
+                state.Written = value;
+                States[name] = state;
             }
         }
 
@@ -133,16 +168,13 @@ namespace BringBackConcussion.Patches
         {
             if (_mixer != null)
             {
-                foreach (KeyValuePair<string, float> entry in OriginalValues)
+                foreach (KeyValuePair<string, ParameterState> entry in States)
                 {
-                    if (!_mixer.SetFloat(entry.Key, entry.Value))
-                    {
-                        Plugin.LOGSource.LogWarning($"[Bring Back Concussion] Could not restore mixer parameter {entry.Key}.");
-                    }
+                    RestoreState(entry.Key, entry.Value);
                 }
             }
 
-            OriginalValues.Clear();
+            States.Clear();
             _mixer = null;
         }
     }

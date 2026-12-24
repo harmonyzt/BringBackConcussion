@@ -251,5 +251,9 @@ namespace BringBackConcussion
 
     public class Runner : MonoBehaviour
     {
+        private void Update()
+        {
+            HearingMixer.Tick();
+        }
     }
 }
