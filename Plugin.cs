@@ -228,6 +228,7 @@ namespace BringBackConcussion
             new OnTinnitusPatch().Enable();
             new ExplosionProximityPatch().Enable();
             new GunshotSoundCutoffPatch().Enable();
+            new ExplosionScopePatch().Enable();
             new VanillaExplosionConcussionPatch().Enable();
 
             BrownianNoise.Preload();

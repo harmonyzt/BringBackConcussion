@@ -1,5 +1,3 @@
-using System;
-using System.Diagnostics;
 using System.Reflection;
 using EFT;
 using EFT.HealthSystem;
@@ -9,74 +7,76 @@ using SPTushonka.Reflection.Patching;
 namespace BringBackConcussion.Patches
 {
     /// <summary>
+    /// Marks the time spent inside BSG's explosion code.
+    /// Game frames are native under IL2CPP, so the stack can't tell us who called DoContusion
+    /// </summary>
+    internal class ExplosionScopePatch : ModulePatch
+    {
+        // A counter because one explosion can set off another
+        internal static int Depth;
+
+        protected override MethodBase GetTargetMethod()
+        {
+            return AccessTools.Method(typeof(ExplosionSharedMethods), nameof(ExplosionSharedMethods.Explosion));
+        }
+
+        [PatchPrefix]
+        public static void PatchPrefix()
+        {
+            Depth++;
+        }
+
+        [PatchFinalizer]
+        public static void PatchFinalizer()
+        {
+            Depth--;
+        }
+    }
+
+    /// <summary>
     /// Blocks BSG's own explosion contusion due our custom proximity shit
     /// </summary>
     internal class VanillaExplosionConcussionPatch : ModulePatch
     {
+        private static bool _ours;
+
         protected override MethodBase GetTargetMethod()
         {
             return AccessTools.Method(typeof(ActiveHealthController), nameof(ActiveHealthController.DoContusion));
         }
 
+        // Every contusion from this mod goes through here, so it never blocks itself
+        internal static void Contuse(ActiveHealthController healthController)
+        {
+            _ours = true;
+
+            try
+            {
+                healthController.DoContusion(Plugin.ConcussionDuration.Value, Plugin.ConcussionStrength.Value);
+            }
+            finally
+            {
+                _ours = false;
+            }
+        }
+
         [PatchPrefix]
         public static bool PatchPrefix(ActiveHealthController __instance)
         {
-            try
-            {
-                if (!Plugin.ExplosionConcussion.Value)
-                    return true;
-
-                // Only apply to local player
-                Player player = __instance.Player;
-                if (player == null || !player.IsYourPlayer)
-                {
-                    return true;
-                }
-
-                bool calledFromExplosion = false;
-
-                // Find where DoContusion was called from
-                // If it's shared BSG's explosion method, we skip it
-                // TODO: HACK - This is voodoo and sucks, and if you're seeing this, NEVER do this in your code. This is bad, bad bad, bad horrible code.
-                for (int i = 1; i < 16; i++)
-                {
-                    MethodBase frame = new StackFrame(i, false).GetMethod();
-                    if (frame == null)
-                    {
-                        continue;
-                    }
-
-                    Type declaringType = frame.DeclaringType;
-
-                    // Never block our own contusion calls
-                    if (declaringType == typeof(ConcussionPatch) || declaringType == typeof(ExplosionProximityPatch))
-                    {
-                        return true;
-                    }
-
-                    if (declaringType == typeof(ExplosionSharedMethods))
-                    {
-                        calledFromExplosion = true;
-                    }
-                }
-
-                if (calledFromExplosion)
-                {
-                    if (Plugin.VerboseLogging.Value)
-                    {
-                        Logger.LogInfo("[Bring Back Concussion] Suppressed vanilla explosion contusion");
-                    }
-
-                    return false;
-                }
-
+            if (_ours || ExplosionScopePatch.Depth == 0 || !Plugin.ExplosionConcussion.Value)
                 return true;
-            }
-            catch (Exception e)
-            {
-                Plugin.LOGSource.LogError($"[Bring Back Concussion] VanillaExplosionConcussionPatch error: {e}");
+
+            // Only apply to local player
+            Player player = __instance.Player;
+            if (player == null || !player.IsYourPlayer)
                 return true;
+
+            if (Plugin.VerboseLogging.Value)
+            {
+                Logger.LogInfo("[Bring Back Concussion] Suppressed vanilla explosion contusion");
             }
+
+            return false;
         }
     }
 }
